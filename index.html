@@ -10915,7 +10915,36 @@ async function pmbImportRun(){
   const box=document.getElementById('bk-seltools'); if(!box||!_bkSel) return;
   const all=[...box.querySelectorAll('button')], ed=all.find(x=>/^Editar/.test(x.textContent)), del=all.find(x=>x.textContent==='Eliminar');
   if(ed&&del){ del.classList.add('red'); ed.after(del); }
+  const anc=del||ed; if(anc) anc.insertAdjacentHTML('afterend',`<button class="btn small gold" onclick="bkToPageModal('${id}')">Copiar / mover a página…</button>`);
 }; }
+function bkToPageModal(id){
+  const b=state.books.find(x=>x.id===id), f=b&&bkFindItem(b,_bkSel); if(!f) return;
+  const n=bookEnsurePages(b).length;
+  openModal(`<h3 class="modal-title">Copiar o mover a otra página</h3>
+    <p style="font-size:13.5px;color:var(--text-mid);margin-bottom:12px;">El libro tiene <b>${n}</b> páginas y este elemento está en la página <b>${f.p+1}</b>. Si pones un número mayor, se crean las páginas que falten.</p>
+    <label style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">Página destino
+      <input id="bkto-n" type="number" min="1" step="1" value="${Math.min(n,f.p+2)}" style="width:90px;min-height:40px;text-align:center;"></label>
+    <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+      <button class="btn" onclick="closeModal()">Cancelar</button>
+      <button class="btn" onclick="bkToPage('${id}',false)">Mover</button>
+      <button class="btn gold" onclick="bkToPage('${id}',true)">Copiar</button></div>`);
+}
+function bkToPage(id,copy){
+  const b=state.books.find(x=>x.id===id), f=b&&bkFindItem(b,_bkSel); if(!f) return;
+  const inp=document.getElementById('bkto-n'), v=Math.floor(+(inp&&inp.value));
+  if(!isFinite(v)||v<1){ toast('Escribe un número de página válido', true); return; }
+  if(v>500){ toast('Máximo 500 páginas', true); return; }
+  const pg=bookEnsurePages(b), t=v-1;
+  while(pg.length<=t) pg.push({items:[]});
+  if(pg.length%2) pg.push({items:[]});
+  let it=f.it;
+  if(copy){ it=JSON.parse(JSON.stringify(f.it)); it.id=uid(); if(it.scroll) it.scroll.taken=false; }
+  else { const a=pg[f.p].items; a.splice(a.indexOf(f.it),1); }
+  pg[t].items.push(it);
+  _bkSel=it.id; b.page=t-(t%2); save(); closeModal();
+  toast((copy?'Copiado':'Movido')+' a la página '+v);
+  renderBookReader(id);
+}
 document.head.insertAdjacentHTML('beforeend','<style>.bki-x{display:none;position:absolute;right:-12px;top:-12px;width:28px;height:28px;border-radius:50%;background:#c0392b;color:#fff;border:2px solid #fff;font:700 15px/24px sans-serif;text-align:center;text-indent:0;touch-action:none;cursor:pointer;z-index:7}.bk-spread.edit .bki.sel .bki-x{display:block}</style>');
 /* ===== DOBLE TOQUE: abre la edición del elemento (texto, imagen, etc.) ===== */
 { const prev=bkBind; bkBind=function(id){
