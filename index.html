@@ -2873,9 +2873,12 @@ function collectAssetIds(data){
   Object.values(data.mapsData||{}).forEach(md=>{ ((md&&md.fog&&md.fog.imgs)||[]).forEach(x=>{ if(x) ids.push(x); }); }); // imágenes de nubes de cada mapa
   if(data.mapIcon) ids.push(data.mapIcon);                                  // ícono del mapa
   (data.globalObjects||[]).forEach(o=>{ (o.states||[]).forEach(st=>{ if(st && st.img) ids.push(st.img); }); }); // imágenes de estados
+  (data.globalObjects||[]).forEach(o=>{ if(o && Array.isArray(o.useImgs)) o.useImgs.forEach(x=>{ if(x) ids.push(x); }); }); // imágenes por uso (objetos con varios usos)
   (data.sites||[]).forEach(si=>{ (si.shops||[]).forEach(sh=>{ if(sh.img) ids.push(sh.img); (sh.items||[]).forEach(it=>{ if(it.imgCache) ids.push(it.imgCache); }); }); });
   // imágenes dentro de los libros: imágenes, pegatinas y las de sus notas
   (data.books||[]).forEach(b=>{ if(!b) return; (b.pages||[]).forEach(pg=>{ ((pg&&pg.items)||[]).forEach(it=>{ if(!it) return; if(it.img) ids.push(it.img); if(it.note&&it.note.imgs) it.note.imgs.forEach(x=>{ if(x) ids.push(x); }); }); }); });
+  (data.notes||[]).forEach(n=>{ if(n&&n.img) ids.push(n.img); });
+  (data.scrolls||[]).forEach(sc=>{ if(sc&&sc.anota&&sc.anota.img) ids.push(sc.anota.img); });
   return ids;
 }
 async function loadStateFromSlot(i){
@@ -9957,6 +9960,11 @@ function bkItemHtml(b,it,edit){
     return `<div class="bki bki-img${it.frame&&it.frame!=='none'?' f-'+it.frame:''}${sel}" data-id="${it.id}" style="${base}"><img src="${imgSrc(it.img)}" alt="" draggable="false">${h}</div>`;
   if(it.type==='tape') return `<div class="bki bki-tape${sel}" data-id="${it.id}" style="${base}background:${it.color||'#d6e28c'};">${h}</div>`;
   if(it.type==='clip') return `<div class="bki bki-clip${sel}" data-id="${it.id}" style="${base}color:${it.color||'#b9893f'};">${BK_CLIP}${h}</div>`;
+  if(it.type==='anota'){
+    if(it.taken && !state.adminUnlocked) return '';
+    const ck=edit?'':` onclick="bkTakeNote('${b.id}','${it.id}',this)"`;
+    return `<div class="bki bki-anota${sel}${(edit&&it.taken)?' taken':''}" data-id="${it.id}" style="${base}"${ck}><img src="${imgSrc(it.img)}" alt="" draggable="false">${h}</div>`;
+  }
   const clk=edit?'':` onclick="openBkNote('${b.id}','${it.id}')"`;
   return `<div class="bki bki-st${sel}" data-id="${it.id}" style="${base}"${clk}>${it.img?`<img src="${imgSrc(it.img)}" alt="" draggable="false">`:BK_SEAL}${it.label?`<span class="bki-cap">${esc(it.label)}</span>`:''}${h}</div>`;
 }
@@ -9985,7 +9993,7 @@ renderBookReader=function(id){
       </div>
       ${adm?`<div class="bk-tools">
         <button class="btn small ${_bkEdit?'gold':''}" onclick="bkToggleEdit('${id}')">${_bkEdit?'Listo':'Editar páginas'}</button>
-        ${_bkEdit?`<button class="btn small" onclick="openBkItemModal('${id}',null,'text')">+ Texto</button><button class="btn small" onclick="openBkItemModal('${id}',null,'image')">+ Imagen</button><button class="btn small" onclick="openBkItemModal('${id}',null,'sticker')">+ Pegatina</button><button class="btn small" onclick="bkAddLeaf('${id}')">+ Hoja</button><button class="btn small danger" onclick="bkDelLeaf('${id}')">Quitar hoja</button>`:''}
+        ${_bkEdit?`<button class="btn small" onclick="openBkItemModal('${id}',null,'text')">+ Texto</button><button class="btn small" onclick="openBkItemModal('${id}',null,'image')">+ Imagen</button><button class="btn small" onclick="openBkItemModal('${id}',null,'sticker')">+ Pegatina</button><button class="btn small" onclick="openBkItemModal('${id}',null,'anota')">+ Anotación</button><button class="btn small" onclick="bkAddLeaf('${id}')">+ Hoja</button><button class="btn small danger" onclick="bkDelLeaf('${id}')">Quitar hoja</button>`:''}
       </div><div id="bk-seltools"></div>`:''}
       <div style="text-align:center;margin-top:12px;"><button class="btn gold" onclick="_bkEdit=false;_bkSel=null;historiaView='historia';renderHistoriaHub();">Salir</button></div>
     </div>`;
@@ -10042,7 +10050,7 @@ function openBkItemModal(id,iid,type){
   const b=state.books.find(x=>x.id===id); let it=null;
   if(iid){ const f=bkFindItem(b,iid); if(!f) return; it=f.it; type=it.type; }
   _bkDraft={img:it?it.img||null:null, noteImgs:it&&it.note?(it.note.imgs||[]).slice():[]};
-  const title={text:'Texto',image:'Imagen',sticker:'Pegatina con nota',tape:'Cinta adhesiva',clip:'Clip'}[type];
+  const title={text:'Texto',image:'Imagen',sticker:'Pegatina con nota',tape:'Cinta adhesiva',clip:'Clip',anota:'Anotación'}[type];
   const defOp=(type==='tape')?80:100;
   const common=`
     <div class="field"><label>Opacidad: <b id="bkd-opv">${it?it.opacity||100:defOp}</b>%</label><input type="range" min="20" max="100" step="5" id="bkd-op" value="${it?it.opacity||100:defOp}" oninput="document.getElementById('bkd-opv').textContent=this.value"></div>`;
@@ -10059,6 +10067,10 @@ function openBkItemModal(id,iid,type){
     <div class="field"><label>Marco</label><select id="bkd-frame">${[['none','Sin marco'],['foto','Foto con borde blanco'],['cinta','Foto con cinta en las esquinas']].map(([v,l])=>`<option value="${v}" ${(it?it.frame||'none':'none')===v?'selected':''}>${l}</option>`).join('')}</select></div>${common}`;
   else if(type==='tape'||type==='clip') body=`
     <div class="field"><label>Color</label><input type="color" id="bkd-tcolor" value="${it&&it.color?it.color:(type==='tape'?'#d6e28c':'#b9893f')}" style="height:36px;"></div>${common}`;
+  else if(type==='anota') body=`
+    <div class="field"><label>Imagen de la anotación (se ve en el libro y luego en Anotaciones)</label><input type="file" accept="image/*" data-nocrop onchange="bkPickImg(this,'img')"><div id="bkd-img"></div></div>
+    <div class="field"><label>Nombre (no se ve en el libro; aparece debajo en Anotaciones)</label><input type="text" id="bkd-anname" value="${it?esc(it.anName||''):''}"></div>
+    <div class="field"><label>Contenido de la anotación</label><textarea id="bkd-antext" style="min-height:130px;">${it?esc(it.anText||''):''}</textarea></div>${common}`;
   else body=`
     <div class="field"><label>Imagen de la pegatina (opcional; sin imagen se usa un sello)</label><input type="file" accept="image/*" data-nocrop onchange="bkPickImg(this,'img')"><div id="bkd-img"></div></div>
     <div class="field"><label>Etiqueta visible (opcional)</label><input type="text" id="bkd-label" value="${it?esc(it.label||''):''}" placeholder="Ej. Carta del rey"></div>
@@ -10081,6 +10093,10 @@ function bkSaveItem(id,iid,type){
     if(!_bkDraft.img){ toast('Elige una imagen', true); return; } data.img=_bkDraft.img; data.frame=g('bkd-frame')||'none';
   } else if(type==='tape'||type==='clip'){
     data.color=g('bkd-tcolor');
+  } else if(type==='anota'){
+    if(!_bkDraft.img){ toast('Elige una imagen', true); return; }
+    data.img=_bkDraft.img; data.anName=g('bkd-anname').trim(); data.anText=g('bkd-antext').trim();
+    if(!data.anName && !data.anText){ toast('Escribe el nombre o el contenido', true); return; }
   } else {
     const nt=g('bkd-ntitle').trim(), nx=g('bkd-ntext').trim();
     if(!nt && !nx && !_bkDraft.noteImgs.length){ toast('La nota está vacía', true); return; }
@@ -10091,7 +10107,7 @@ function bkSaveItem(id,iid,type){
   else{
     let cur=Math.min(b.page||0,pages.length-1); cur-=cur%2;
     const pi=Math.min(pages.length-1,cur+(parseInt(g('bkd-side'))||0));
-    it=Object.assign({id:uid(),type,x:28,y:26,w:({text:44,sticker:24,tape:28,clip:9})[type]||40,rot:0},data);
+    it=Object.assign({id:uid(),type,x:28,y:26,w:({text:44,sticker:24,tape:28,clip:9,anota:22})[type]||40,rot:0},data);
     pages[pi].items.push(it);
   }
   _bkSel=it.id; save(); closeModal(); renderBookReader(id);
@@ -10176,7 +10192,7 @@ renderBookReader=function(id){
       </div>
       ${adm?`<div class="bk-tools">
         <button class="btn small ${_bkEdit?'gold':''}" onclick="bkToggleEdit('${id}')">${_bkEdit?'Listo':'Editar páginas'}</button>
-        ${_bkEdit?`<button class="btn small" onclick="openBkItemModal('${id}',null,'text')">+ Texto</button><button class="btn small" onclick="openBkItemModal('${id}',null,'image')">+ Imagen</button><button class="btn small" onclick="openBkItemModal('${id}',null,'sticker')">+ Pegatina</button><button class="btn small" onclick="openBkItemModal('${id}',null,'tape')">+ Cinta</button><button class="btn small" onclick="openBkItemModal('${id}',null,'clip')">+ Clip</button><button class="btn small" onclick="openBkTabModal('${id}',null)">+ Pestaña</button><button class="btn small" onclick="openBkStyleModal('${id}')">Estilo del libro</button><button class="btn small" onclick="bkAddLeaf('${id}')">+ Hoja</button><button class="btn small danger" onclick="bkDelLeaf('${id}')">Quitar hoja</button>`:''}
+        ${_bkEdit?`<button class="btn small" onclick="openBkItemModal('${id}',null,'text')">+ Texto</button><button class="btn small" onclick="openBkItemModal('${id}',null,'image')">+ Imagen</button><button class="btn small" onclick="openBkItemModal('${id}',null,'sticker')">+ Pegatina</button><button class="btn small" onclick="openBkItemModal('${id}',null,'anota')">+ Anotación</button><button class="btn small" onclick="openBkItemModal('${id}',null,'tape')">+ Cinta</button><button class="btn small" onclick="openBkItemModal('${id}',null,'clip')">+ Clip</button><button class="btn small" onclick="openBkTabModal('${id}',null)">+ Pestaña</button><button class="btn small" onclick="openBkStyleModal('${id}')">Estilo del libro</button><button class="btn small" onclick="bkAddLeaf('${id}')">+ Hoja</button><button class="btn small danger" onclick="bkDelLeaf('${id}')">Quitar hoja</button>`:''}
       </div><div id="bk-seltools"></div>`:''}
       <div style="text-align:center;margin-top:12px;"><button class="btn gold" onclick="_bkEdit=false;_bkSel=null;historiaView='historia';renderHistoriaHub();">Salir</button></div>
     </div>`;
@@ -10441,7 +10457,7 @@ renderBookReader=function(id){
   if(adm){
     tl.style.display='flex';
     tl.innerHTML=`<button class="btn small ${_bkEdit?'gold':''}" onclick="bkToggleEdit('${id}')">${_bkEdit?'Listo':'Editar páginas'}</button>
-      ${_bkEdit?`<button class="btn small" onclick="bkTogglePreview()">Vista previa</button><button class="btn small" onclick="bkHelp()">Ayuda</button><button class="btn small" onclick="openBkItemModal('${id}',null,'text')">+ Texto</button><button class="btn small" onclick="openBkItemModal('${id}',null,'image')">+ Imagen</button><button class="btn small" onclick="openBkItemModal('${id}',null,'sticker')">+ Pegatina</button><button class="btn small" onclick="openBkItemModal('${id}',null,'tape')">+ Cinta</button><button class="btn small" onclick="openBkItemModal('${id}',null,'clip')">+ Clip</button><button class="btn small" onclick="openBkTabModal('${id}',null)">+ Pestaña</button><button class="btn small" onclick="openBkStyleModal('${id}')">Estilo del libro</button><button class="btn small" onclick="bkAddLeaf('${id}')">+ Hoja</button><button class="btn small danger" onclick="bkDelLeaf('${id}')">Quitar hoja</button><span class="sep"></span><div id="bk-seltools"></div>`:''}`;
+      ${_bkEdit?`<button class="btn small" onclick="bkTogglePreview()">Vista previa</button><button class="btn small" onclick="bkHelp()">Ayuda</button><button class="btn small" onclick="openBkItemModal('${id}',null,'text')">+ Texto</button><button class="btn small" onclick="openBkItemModal('${id}',null,'image')">+ Imagen</button><button class="btn small" onclick="openBkItemModal('${id}',null,'sticker')">+ Pegatina</button><button class="btn small" onclick="openBkItemModal('${id}',null,'anota')">+ Anotación</button><button class="btn small" onclick="openBkItemModal('${id}',null,'tape')">+ Cinta</button><button class="btn small" onclick="openBkItemModal('${id}',null,'clip')">+ Clip</button><button class="btn small" onclick="openBkTabModal('${id}',null)">+ Pestaña</button><button class="btn small" onclick="openBkStyleModal('${id}')">Estilo del libro</button><button class="btn small" onclick="bkAddLeaf('${id}')">+ Hoja</button><button class="btn small danger" onclick="bkDelLeaf('${id}')">Quitar hoja</button><span class="sep"></span><div id="bk-seltools"></div>`:''}`;
   } else { tl.style.display='none'; tl.innerHTML=''; }
   if(fresh) requestAnimationFrame(()=>{ bkvFit(false); });
   else if(edChanged) requestAnimationFrame(()=>{ bkvMeasure(); if(BKV.isFit) bkvFit(false); else { bkvClamp(); bkvApply(); } });
@@ -10601,7 +10617,7 @@ function bkNudge(id,dx,dy){ const b=state.books.find(x=>x.id===id), f=bkFindItem
 function bkBack(id){ const b=state.books.find(x=>x.id===id), f=bkFindItem(b,_bkSel); if(!f) return; const a=b.pages[f.p].items; a.splice(a.indexOf(f.it),1); a.unshift(f.it); save(); renderBookReader(id); }
 function bkDup(id){
   const b=state.books.find(x=>x.id===id), f=bkFindItem(b,_bkSel); if(!f) return;
-  const c=JSON.parse(JSON.stringify(f.it)); c.id=uid(); c.x=+(c.x+4).toFixed(2); c.y=+(c.y+4).toFixed(2); if(c.scroll) c.scroll.taken=false;
+  const c=JSON.parse(JSON.stringify(f.it)); c.id=uid(); c.x=+(c.x+4).toFixed(2); c.y=+(c.y+4).toFixed(2); if(c.scroll) c.scroll.taken=false; delete c.taken;
   b.pages[f.p].items.push(c); _bkSel=c.id; save(); renderBookReader(id);
 }
 function bkTogglePreview(){
@@ -10911,7 +10927,9 @@ document.head.insertAdjacentHTML('beforeend','<style>.bkv-tools{flex-wrap:wrap !
 (function(){
   const fix=(html,el)=>{
     if(typeof html!=='string' || html.indexOf('<img')<0) return html;
-    try{ if(el && el.closest && el.closest('#bk-viewer,#sec-mapa,.place')) return html; }catch(_){}
+    try{ if(el && el.closest && el.closest('#bk-viewer,#sec-mapa,#map-overlay,#mapa-canvas,.place,#modal-layer')) return html; }catch(_){}
+    /* solo las listas largas se cargan diferidas; lo pequeño (que se redibuja seguido) se pinta directo, sin parpadeo */
+    if((html.match(/<img/g)||[]).length<=12) return html;
     return html.replace(/<img(?![^>]*\bloading=)/g,'<img loading="lazy" decoding="async"');
   };
   const d=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
@@ -11177,6 +11195,155 @@ document.head.insertAdjacentHTML('beforeend','<style>'+
 '.bkv-tools #bk-seltools .bk-num b{width:auto !important;}'+
 '@media (max-width:700px){.bkv-tools #bk-seltools .bk-sl{flex:1 1 100% !important;}.bkv-tools #bk-seltools .bk-sl.bk-num{flex:1 1 44% !important;}}'+
 '</style>');
+/* ===== MAPA sin parpadeo: las imágenes de los sitios quedan decodificadas en memoria ===== */
+const _pmMapKeep=new Map();
+function pmKeepMapImgs(){
+  try{
+    const used=new Set();
+    mapaData().places.forEach(pl=>{
+      if(!pl.img) return; const u=imgSrc(pl.img); if(!u) return; used.add(u);
+      if(_pmMapKeep.has(u)) return;
+      const im=new Image(); im.decoding='sync'; im.src=u; _pmMapKeep.set(u,im);
+      if(im.decode) im.decode().catch(()=>{});
+    });
+    _pmMapKeep.forEach((v,k)=>{ if(!used.has(k)) _pmMapKeep.delete(k); });
+  }catch(_){}
+}
+{ const prev=renderMapa; renderMapa=function(){ pmKeepMapImgs(); return prev.apply(this,arguments); }; }
+/* ================= ANOTACIONES Y RECUERDOS (Historia) ================= */
+function pmNotes(){ if(!Array.isArray(state.notes)) state.notes=[]; return state.notes; }
+function bkTakeNote(bid,iid,el){
+  const b=state.books.find(x=>x.id===bid), f=b&&bkFindItem(b,iid); if(!f||!el||el._pmBusy) return;
+  const it=f.it; if(it.taken && !state.adminUnlocked) return;
+  el._pmBusy=true;
+  const left=(f.p%2===0), adm=!!state.adminUnlocked;
+  if(!adm){
+    pmNotes().push({id:uid(),name:(it.anName||'').trim()||'Anotación',img:it.img||null,content:it.anText||'',unread:true,from:b.name||''});
+    it.taken=true; save();
+  }
+  el.style.pointerEvents='none';
+  el.style.transition='transform 1.05s cubic-bezier(.33,0,.2,1), opacity 1.05s ease';
+  el.style.transform=(it.rot?'rotate('+it.rot+'deg) ':'')+'translate('+(left?-30:30)+'cqw,-5cqw) scale(.85)';
+  el.style.opacity='0';
+  setTimeout(()=>{
+    if(adm) toast('Modo administrador: así lo vería el jugador (no se agrega a Anotaciones)');
+    else toast('Anotación guardada: Historia → Anotaciones');
+    if(document.getElementById('bk-spread')) renderBookReader(bid);
+  },1100);
+}
+function pmHubHtml(){
+  const unreadN=pmNotes().some(n=>n.unread), unreadS=(state.scrolls||[]).some(s=>s.unread);
+  const dot=on=>on?'<span class="red-dot"></span>':'';
+  return `<div class="hub-center"><div class="hub-cards hub4">
+    <div class="hub-card" onclick="historiaView='pergaminos';renderHistoriaHub();">${dot(unreadS)}<div class="hub-idx">I</div>Pergaminos</div>
+    <div class="hub-card" onclick="historiaView='historia';renderHistoriaHub();"><div class="hub-idx">II</div>Historia</div>
+    <div class="hub-card" onclick="historiaView='anotaciones';renderHistoriaHub();">${dot(unreadN)}<div class="hub-idx">III</div>Anotaciones</div>
+    <div class="hub-card" onclick="historiaView='recuerdos';renderHistoriaHub();"><div class="hub-idx">IV</div>Recuerdos</div>
+  </div></div>`;
+}
+function pmNotesHtml(){
+  const list=pmNotes();
+  return `<div class="panel-head"><button class="btn small" onclick="historiaView='hub';renderHistoriaHub();">← Volver</button><span class="pm-sec-t">Anotaciones</span></div>
+  ${list.length?`<div class="pm-notes">${list.map(n=>`
+    <div class="pm-note" onclick="pmOpenNote('${n.id}')">
+      <div class="pm-note-img">${n.img?`<img src="${imgSrc(n.img)}" alt="" draggable="false">`:'<span>✎</span>'}${n.unread?'<span class="red-dot"></span>':''}</div>
+      <div class="pm-note-n">${esc(n.name||'Anotación')}</div>
+    </div>`).join('')}</div>`
+  :'<div class="empty-state">Aún no tienes anotaciones. Las encuentras dentro de los libros y en algunos pergaminos.</div>'}`;
+}
+function pmMemHtml(){
+  return `<div class="panel-head"><button class="btn small" onclick="historiaView='hub';renderHistoriaHub();">← Volver</button><span class="pm-sec-t">Recuerdos</span></div>
+  <div class="empty-state">Aquí irán tus recuerdos.</div>`;
+}
+function pmOpenNote(id){
+  const n=pmNotes().find(x=>x.id===id); if(!n) return;
+  const was=n.unread; n.unread=false; if(was) save();
+  openModal(`<div class="pm-read">
+    ${n.img?`<div class="pm-read-img"><img src="${imgSrc(n.img)}" alt="" draggable="false"></div>`:''}
+    <h3 class="modal-title" style="text-align:center;">${esc(n.name||'Anotación')}</h3>
+    ${n.from?`<div class="pm-read-from">${esc(n.from)}</div>`:''}
+    <div class="pm-read-body">${esc(n.content||'').replace(/\n/g,'<br>')||'<i>Sin texto.</i>'}</div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      ${state.adminUnlocked?`<button class="btn red" onclick="state.notes=pmNotes().filter(x=>x.id!=='${id}');save();closeModal();renderHistoriaHub();toast('Anotación eliminada')">Eliminar</button>`:''}
+      <button class="btn gold" onclick="closeModal()">Cerrar</button></div></div>`);
+  if(was) renderHistoriaHub();
+}
+{ const prev=renderHistoriaHub; renderHistoriaHub=function(){
+  const v=historiaView;
+  if(v==='hub'||v==='anotaciones'||v==='recuerdos'){
+    try{ bkvTeardown(); }catch(_){}
+    const el=document.getElementById('sec-historia'); if(!el) return;
+    el.innerHTML = v==='hub'?pmHubHtml():(v==='anotaciones'?pmNotesHtml():pmMemHtml());
+    return;
+  }
+  return prev.apply(this,arguments);
+}; }
+
+/* Pergamino con anotación adjunta: se entrega al leerlo por primera vez */
+let _pmScImg=null;
+function pmScNoteImg(inp){
+  const fl=inp.files&&inp.files[0]; if(!fl) return;
+  clReadFile(fl,aid=>{ if(aid){ _pmScImg=aid; pmScPrev(); } inp.value=''; });
+}
+function pmScPrev(){ const d=document.getElementById('sc-animg'); if(d) d.innerHTML=_pmScImg?`<div class="bkd-th"><img src="${imgSrc(_pmScImg)}"><button type="button" onclick="_pmScImg=null;pmScPrev()">×</button></div>`:'<span class="bkd-none">Sin imagen</span>'; }
+function pmScInject(a){
+  const f=document.getElementById('sc-content'); if(!f) return; _pmScImg=a?a.img||null:null;
+  f.closest('.field').insertAdjacentHTML('afterend',`<div class="field" style="border-top:1px solid var(--hairline);padding-top:12px;"><label>Anotación adjunta (opcional): se entrega al leer este pergamino por primera vez</label>
+    <input type="text" id="sc-anname" placeholder="Nombre de la anotación" value="${a?esc(a.name||''):''}" style="margin-bottom:8px;">
+    <textarea id="sc-antext" placeholder="Contenido de la anotación" style="min-height:80px;margin-bottom:8px;">${a?esc(a.content||''):''}</textarea>
+    <input type="file" accept="image/*" data-nocrop onchange="pmScNoteImg(this)"><div id="sc-animg"></div></div>`);
+  pmScPrev();
+}
+function pmScRead(){
+  const g=k=>{ const e=document.getElementById(k); return e?e.value.trim():''; };
+  const name=g('sc-anname'), content=g('sc-antext'); if(!name && !content && !_pmScImg) return null;
+  return {name:name||'Anotación',content,img:_pmScImg||null,given:false};
+}
+{ const prev=openAddScrollModal; openAddScrollModal=function(){ prev.apply(this,arguments); pmScInject(null); }; }
+{ const prev=openEditScrollModal; openEditScrollModal=function(id){ prev.apply(this,arguments); const s=state.scrolls.find(x=>x.id===id); pmScInject(s&&s.anota); }; }
+{ const prev=saveNewScroll; saveNewScroll=function(){
+  const an=pmScRead(), n0=state.scrolls.length; prev.apply(this,arguments);
+  if(an && state.scrolls.length>n0){ state.scrolls[state.scrolls.length-1].anota=an; save(); }
+}; }
+{ const prev=saveEditScroll; saveEditScroll=function(id){
+  const an=pmScRead(); prev.apply(this,arguments);
+  const s=state.scrolls.find(x=>x.id===id); if(!s) return;
+  if(an){ an.given=!!(s.anota&&s.anota.given); s.anota=an; } else delete s.anota; save();
+}; }
+{ const prev=toggleScrollRead; toggleScrollRead=function(id){
+  const s=state.scrolls.find(x=>x.id===id), first=!!(s&&s.unread&&!s._open);
+  prev.apply(this,arguments);
+  if(first && s.anota && !s.anota.given && !state.adminUnlocked){
+    s.anota.given=true;
+    pmNotes().push({id:uid(),name:s.anota.name||'Anotación',img:s.anota.img||null,content:s.anota.content||'',unread:true,from:s.name||''});
+    save(); toast('Nueva anotación: Historia → Anotaciones');
+  }
+}; }
+document.head.insertAdjacentHTML('beforeend',`<style>
+.hub-center{min-height:calc(100vh - 230px);display:flex;align-items:center;justify-content:center;}
+.hub4{width:100%;max-width:640px;margin:0 auto;}
+.hub-card{position:relative;}
+.hub-card .red-dot{position:absolute;top:16px;right:18px;}
+.pm-sec-t{font-family:var(--font-display);font-size:22px;color:var(--gold-bright,var(--gold));margin-left:14px;}
+.pm-notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px;margin-top:16px;}
+.pm-note{cursor:pointer;text-align:center;}
+.pm-note-img{position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;border:1px solid var(--hairline);background:var(--ink-2);display:flex;align-items:center;justify-content:center;font-size:34px;color:var(--text-low);transition:transform .2s;}
+.pm-note:active .pm-note-img{transform:scale(.96);}
+.pm-note-img img{width:100%;height:100%;object-fit:cover;display:block;}
+.pm-note-img .red-dot{position:absolute;top:8px;right:8px;}
+.pm-note-n{margin-top:8px;font-size:13.5px;color:var(--text-hi);font-family:var(--font-display);line-height:1.25;}
+.pm-read{max-height:78vh;overflow-y:auto;}
+.pm-read-img{display:flex;justify-content:center;margin-bottom:12px;}
+.pm-read-img img{max-width:100%;max-height:44vh;border-radius:14px;object-fit:contain;}
+.pm-read-from{text-align:center;font-size:12px;color:var(--text-low);margin:-6px 0 12px;}
+.pm-read-body{font-size:15px;line-height:1.6;color:var(--text-mid);white-space:normal;}
+.bki-anota img{width:100%;display:block;border-radius:6px;box-shadow:0 2px 8px rgba(40,25,5,.4);pointer-events:none;}
+.bki-anota.taken{opacity:.35 !important;}
+.bk-spread:not(.edit) .bki-anota{cursor:pointer;animation:pmNoteGlow 2.6s ease-in-out infinite;}
+@keyframes pmNoteGlow{0%,100%{filter:drop-shadow(0 0 0 rgba(219,159,117,0))}50%{filter:drop-shadow(0 0 7px rgba(219,159,117,.85))}}
+@media (prefers-reduced-motion:reduce){.bk-spread:not(.edit) .bki-anota{animation:none}}
+</style>`);
+
 /* ===== ELIMINAR a la vista: ✕ rojo sobre el elemento seleccionado y botón junto a Editar ===== */
 { const prev=bkItemHtml; bkItemHtml=function(b,it,edit){
   const s=prev(b,it,edit);
@@ -11221,7 +11388,7 @@ function bkToPage(id,copy){
   while(pg.length<=t) pg.push({items:[]});
   if(pg.length%2) pg.push({items:[]});
   let it=f.it;
-  if(copy){ it=JSON.parse(JSON.stringify(f.it)); it.id=uid(); if(it.scroll) it.scroll.taken=false; }
+  if(copy){ it=JSON.parse(JSON.stringify(f.it)); it.id=uid(); if(it.scroll) it.scroll.taken=false; delete it.taken; }
   else { const a=pg[f.p].items; a.splice(a.indexOf(f.it),1); }
   pg[t].items.push(it);
   _bkSel=it.id; b.page=t-(t%2); save(); closeModal();
