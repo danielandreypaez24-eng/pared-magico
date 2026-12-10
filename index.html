@@ -11618,6 +11618,31 @@ document.head.insertAdjacentHTML('beforeend',`<style>
   .sp-pgrid{grid-template-columns:repeat(auto-fill,160px);justify-content:start;}
 }
 </style>`);
+/* ================= MISIONES DIARIAS: reaparecen como nuevas en cada episodio ================= */
+function renewDailyMissions(oldEp, newEp){
+  const latest={};
+  state.missions.forEach(m=>{ if(!m.daily && !m.dailyKey) return; const k=m.dailyKey||m.id; if(!latest[k] || m.episode>=latest[k].episode) latest[k]=m; });
+  let n=0;
+  Object.keys(latest).forEach(k=>{
+    const m=latest[k];
+    if(!m.daily) return;                       // se le quitó "diaria": ya no se repite
+    if(m.episode<oldEp) return;                // la borraron del episodio que termina: no se repite
+    if(state.missions.some(x=>(x.dailyKey||x.id)===k && x.episode===newEp)) return;   // ya existe en el episodio nuevo
+    const c=JSON.parse(JSON.stringify(m, (key,v)=> key==='_open'?undefined:v));
+    c.id=uid(); c.dailyKey=k; c.episode=newEp; c.completed=false; c.rewardClaimed=false; c._open=false; delete c.failed;
+    c.order=state.missions.length;
+    c.collectItems=(c.collectItems||[]).map(ci=>({...ci,done:false}));
+    state.missions.push(c); n++;
+  });
+  return n;
+}
+{ const prev=finishEpisodeCinematic; finishEpisodeCinematic=function(nextName){
+  const oldEp=state.episode.number;
+  let n=0; try{ n=renewDailyMissions(oldEp, oldEp+1); }catch(e){ console.error(e); }
+  const r=prev.apply(this,arguments);
+  if(n) setTimeout(()=>toast(n===1?'Misión diaria renovada':n+' misiones diarias renovadas'),1800);
+  return r;
+}; }
 </script>
 </body>
 </html>
