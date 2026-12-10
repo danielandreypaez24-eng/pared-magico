@@ -11793,5 +11793,201 @@ function rewardCard(m,has){
   document.addEventListener('scroll',hide,true);
 })();
 </script>
+<style>
+/* ===== Mazmorra: objetos con contenido (cofres, decoraciones con botín) ===== */
+.place.dg-lootable{cursor:pointer}
+.place.dg-lootable .pl-img{animation:dgBob 2.4s ease-in-out infinite}
+.place.dg-lootable .pl-img img,.place.dg-lootable .pl-img svg{filter:drop-shadow(0 0 7px rgba(255,214,130,.85)) drop-shadow(0 4px 6px rgba(0,0,0,.5))}
+.place.dg-lootable .pl-img::after{content:"";position:absolute;inset:-10px;border-radius:50%;background:radial-gradient(circle,rgba(255,214,130,.32),transparent 65%);pointer-events:none;animation:dgGlow 2.4s ease-in-out infinite}
+@keyframes dgBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes dgGlow{0%,100%{opacity:.35}50%{opacity:1}}
+.place.dg-looted .pl-img{opacity:.55;filter:saturate(.45) brightness(.8)}
+.map-paper.dg-play .place.dg-dead{pointer-events:none!important}
+.map-paper.dg-play .place.dg-dead:hover{transform:translate(-50%,-50%)}
+.place.dg-opening .pl-img{animation:dgOpen .45s ease-out}
+@keyframes dgOpen{0%{transform:scale(1)}40%{transform:scale(1.25) rotate(-4deg)}100%{transform:scale(1)}}
+.lootbox{border:1px solid var(--hairline);border-radius:12px;padding:10px;background:var(--ink-2);margin-top:4px}
+.lootbox .lb-coins{display:flex;gap:8px;flex-wrap:wrap}
+.lootbox .lb-coins label{flex:1;min-width:86px;display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-mid)}
+.lootbox .lb-coins input{width:100%;min-width:0;padding:6px 7px}
+.lootbox .lb-items{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
+.lootbox .lb-chip{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 4px;border-radius:10px;background:var(--ink-3);font-size:12px}
+.lootbox .lb-chip .th{width:28px;height:28px;border-radius:7px;background:var(--ink-1);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.lootbox .lb-chip .th img{width:100%;height:100%;object-fit:contain}
+.lootbox .lb-chip button{border:0;background:none;color:var(--text-hi);cursor:pointer;padding:0 3px;font-size:14px}
+.lootbox .lb-note{font-size:11.5px;color:var(--text-low);margin-top:8px;line-height:1.4}
+.dg-sum{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:0 0 10px;font-size:12.5px}
+.dg-sum span{display:inline-flex;align-items:center;gap:5px;background:var(--ink-3);padding:3px 9px;border-radius:10px}
+</style>
+<script>
+/* ===== MAZMORRA · PARTE 1: contenido en objetos del mapa ===== */
+(function(){
+const COINS=['cobre','plata','oro'];
+const D=()=>mapaData(), isC=()=>D().size==='cus';
+const hasLoot=p=>Array.isArray(p.loot)&&p.loot.some(l=>l&&((l.kind==='moneda'&&l.amount>0)||(l.kind==='objeto'&&state.globalObjects.some(o=>o.id===l.objId))));
+const canOpen=p=>isC()&&p.discovered&&!p.looted&&hasLoot(p);
+
+/* --- Editor: sección "Contenido" dentro de Nuevo/Editar sitio (solo mapas tipo mazmorra) --- */
+function lootFromPlace(p){
+  const t={cobre:0,plata:0,oro:0,items:[]};
+  (p&&p.loot||[]).forEach(l=>{ if(!l) return; if(l.kind==='moneda'&&COINS.includes(l.cur)) t[l.cur]+=Math.max(0,l.amount||0); else if(l.kind==='objeto') t.items.push({objId:l.objId,qty:Math.max(1,l.qty||1)}); });
+  return t;
+}
+function lootToList(t){
+  const out=[]; COINS.forEach(c=>{ const n=Math.max(0,parseInt(t[c])||0); if(n>0) out.push({kind:'moneda',cur:c,amount:n}); });
+  t.items.forEach(i=>{ if(state.globalObjects.some(o=>o.id===i.objId)) out.push({kind:'objeto',objId:i.objId,qty:Math.max(1,i.qty||1)}); });
+  return out;
+}
+function lootBoxHtml(){
+  const t=window._plLoot;
+  return `<div class="field"><label>Contenido (se recoge al tocarlo)</label><div class="lootbox">
+    <div class="lb-coins">${COINS.map(c=>`<label><i class="ico ${c}"></i><input type="number" min="0" value="${t[c]||0}" oninput="_plLoot.${c}=parseInt(this.value)||0" aria-label="${c}"></label>`).join('')}</div>
+    <div class="lb-items" id="pl-loot-items"></div>
+    <button type="button" class="btn small" onclick="plLootAdd()">+ Agregar objeto</button>
+    <div class="lb-note">Sin probabilidades: al tocarlo se entrega todo. Si no tiene contenido, el jugador no podrá seleccionarlo (queda como decoración).</div></div></div>`;
+}
+window.plLootRender=function(){
+  const h=document.getElementById('pl-loot-items'); if(!h) return;
+  h.innerHTML=window._plLoot.items.map((it,i)=>{ const o=state.globalObjects.find(x=>x.id===it.objId); if(!o) return '';
+    const im=slotImgId(o);
+    return `<span class="lb-chip"><span class="th">${im?`<img src="${imgSrc(im)}" alt="">`:'◇'}</span>${esc(o.name)}<button type="button" onclick="plLootQty(${i},-1)">−</button><b>${it.qty}</b><button type="button" onclick="plLootQty(${i},1)">+</button><button type="button" onclick="plLootDel(${i})">✕</button></span>`; }).join('');
+};
+window.plLootAdd=()=>openObjectPicker(o=>{ if(!o) return; const f=_plLoot.items.find(x=>x.objId===o.id); if(f) f.qty++; else _plLoot.items.push({objId:o.id,qty:1}); plLootRender(); });
+window.plLootQty=(i,d)=>{ _plLoot.items[i].qty=Math.max(1,_plLoot.items[i].qty+d); plLootRender(); };
+window.plLootDel=i=>{ _plLoot.items.splice(i,1); plLootRender(); };
+
+const oe=openPlaceEdit; openPlaceEdit=function(id){
+  const r=oe.apply(this,arguments);
+  try{
+    if(!isC()) return r;
+    const p=id?D().places.find(x=>x.id===id):null;
+    window._plLoot=lootFromPlace(p);
+    const btn=document.querySelector('#modal-box [onclick="savePlace()"]'); if(!btn) return r;
+    btn.parentElement.insertAdjacentHTML('beforebegin',lootBoxHtml()); plLootRender();
+  }catch(e){ console.error(e); }
+  return r;
+};
+const sp=savePlace; savePlace=function(){
+  const nm=document.getElementById('pl-name'); const ok=nm&&nm.value.trim();
+  const before=new Set(D().places.map(p=>p.id)), tid=window._plTmp&&_plTmp.id, hadBox=!!document.getElementById('pl-loot-items'), L=window._plLoot;
+  const r=sp.apply(this,arguments);
+  try{
+    if(ok&&hadBox&&L){
+      const p=tid?D().places.find(x=>x.id===tid):D().places.find(x=>!before.has(x.id));
+      if(p){ const n=lootToList(L), same=JSON.stringify(n)===JSON.stringify(p.loot||[]);
+        p.loot=n; if(!same||!n.length) p.looted=false; save(); renderMapa(); }
+    }
+  }catch(e){ console.error(e); }
+  return r;
+};
+
+/* --- Tocar: recoger contenido --- */
+function lootList(p){
+  const out=[];
+  (p.loot||[]).forEach(l=>{ if(l.kind==='moneda') out.push({kind:'coin',coin:l.cur,amount:l.amount});
+    else{ const o=state.globalObjects.find(x=>x.id===l.objId); if(o) out.push({kind:'item',img:imgSrc(slotImgId(o)),name:o.name,qty:l.qty||1,desc:o.desc||''}); } });
+  return out;
+}
+function collect(p){
+  closePop(); const given=[], left=[];
+  (p.loot||[]).forEach(l=>{
+    if(l.kind==='moneda'){ state.currency[l.cur]+=l.amount; logMoneyGain(l.cur,l.amount); given.push({kind:'coin',coin:l.cur,amount:l.amount}); }
+    else{ const o=state.globalObjects.find(x=>x.id===l.objId); if(!o) return;
+      if(addToInventory(l.objId,l.qty||1)) given.push({kind:'item',img:imgSrc(slotImgId(o)),name:o.name,qty:l.qty||1,desc:o.desc||''}); else left.push(l); }
+  });
+  p.loot=left; p.looted=!left.length;
+  save(); updateCurrencyBar();
+  if(given.length) showRewardsReveal(given);
+  if(left.length) setTimeout(()=>toast('Inventario lleno: lo que no cabió sigue dentro',true),400);
+  const el=document.querySelector('#mapa-canvas .place[data-id="'+p.id+'"]'); if(el){ el.classList.add('dg-opening'); }
+  setTimeout(renderMapa,380);
+}
+const mt=mapaTap; mapaTap=function(id){
+  const p=D().places.find(x=>x.id===id); if(!p||!isC()) return mt.apply(this,arguments);
+  if(mapaEdit&&state.adminUnlocked){ const r=mt.apply(this,arguments); try{ adminSheet(p); }catch(e){ console.error(e); } return r; }
+  if(!p.discovered){ return mt.apply(this,arguments); }
+  if(canOpen(p)) openPop(p.id);       // sin contenido o ya recogido: no se puede seleccionar
+};
+function adminSheet(p){
+  const a=document.querySelector('#modal-box .pl-actions'); if(!a) return;
+  const L=lootList(p); let h='';
+  if(L.length||p.looted){
+    h='<div class="dg-sum">'+(p.looted?'<span>Ya recogido</span>':L.map(r=>r.kind==='coin'?`<span><i class="ico ${r.coin}"></i>${r.amount}</span>`:`<span>${esc(r.name)}${r.qty>1?' x'+r.qty:''}</span>`).join(''))+'</div>';
+    if(p.looted) h+=`<button class="btn" style="margin-bottom:8px" onclick="dgRefill('${p.id}')">Rellenar de nuevo</button>`;
+  } else h='<div class="dg-sum"><span>Sin contenido · solo decoración</span></div>';
+  a.insertAdjacentHTML('afterbegin',h);
+}
+window.dgRefill=id=>{ const p=D().places.find(x=>x.id===id); if(!p) return; p.looted=false; save(); closeModal(); renderMapa(); toast('Contenido restaurado'); };
+/* Si se vació por inventario lleno, "p.loot" quedó en lo restante; al editar y guardar se reinicia. Para rellenar tras recogerlo todo, el admin vuelve a poner el contenido en Editar. */
+
+/* --- Ventana flotante anclada al objeto: queda fija sobre él (se mueve con el mapa, no persigue la pantalla) --- */
+let popId=null;
+function popHtml(p){
+  const rows=lootList(p).map(r=> r.kind==='coin'
+    ? `<div class="dgp-row"><span class="dgp-th"><i class="ico ${r.coin}"></i></span><span class="dgp-nm">${r.coin.charAt(0).toUpperCase()+r.coin.slice(1)}</span><b>${r.amount}</b></div>`
+    : `<div class="dgp-row"><span class="dgp-th">${r.img?`<img src="${r.img}" alt="" draggable="false">`:'◇'}</span><span class="dgp-nm">${esc(r.name)}</span><b>x${r.qty}</b></div>`).join('');
+  return `<div class="dgp-card" style="--ps:${p.size||100}px"><button class="dgp-x" aria-label="Cerrar" onclick="dgPopClose()">✕</button>
+    <div class="dgp-title">${esc(p.name)}</div><div class="dgp-sub">Contiene</div><div class="dgp-list">${rows}</div>
+    <button class="btn gold dgp-go" onclick="dgCollect('${p.id}')">Recoger</button></div>`;
+}
+function mountPop(){
+  const old=document.querySelector('.dg-pop'); if(old) old.remove();
+  const p=popId&&D().places.find(x=>x.id===popId); if(!p||!canOpen(p)){ popId=null; return; }
+  const ov=document.getElementById('map-overlay'), pl=document.querySelector('#mapa-canvas .place[data-id="'+p.id+'"] .pl-img'); if(!ov||!pl){ popId=null; return; }
+  const r=pl.getBoundingClientRect(), W=window.innerWidth, cx=r.left+r.width/2, x=Math.max(125,Math.min(W-125,cx));
+  const below=r.top<230, el=document.createElement('div'); el.className='dg-pop'+(below?' below':'');
+  el.style.left=x+'px'; el.style.top=(below?r.bottom:r.top)+'px'; el.style.setProperty('--ax',(cx-x)+'px');
+  el.innerHTML=popHtml(p);
+  el.addEventListener('pointerdown',e=>e.stopPropagation()); el.addEventListener('wheel',e=>e.stopPropagation());
+  ov.appendChild(el);
+}
+function zoomFix(){ const cv=document.getElementById('mapa-canvas'); if(cv) cv.style.setProperty('--iz',(1/((typeof _mv!=='undefined'&&_mv.z)||1)).toFixed(3)); }
+function openPop(id){ popId=(popId===id)?null:id; if(popId) mountPop(); else closePop(); }
+function closePop(){ popId=null; const o=document.querySelector('.dg-pop'); if(o) o.remove(); }
+window.dgPopClose=closePop;
+window.dgCollect=id=>{ const p=D().places.find(x=>x.id===id); if(p&&canOpen(p)) collect(p); };
+const ma=mapaApply; mapaApply=function(){ const r=ma.apply(this,arguments); try{ zoomFix(); }catch(e){} return r; };
+/* tocar fuera (sin arrastrar) la cierra; arrastrar el mapa no la cierra */
+let dn=null;
+document.addEventListener('pointerdown',e=>{ dn={x:e.clientX,y:e.clientY}; },true);
+document.addEventListener('pointerup',e=>{ if(!popId||!dn) return; const mv=Math.hypot(e.clientX-dn.x,e.clientY-dn.y)>6; dn=null; if(mv) return;
+  if(e.target.closest&&(e.target.closest('.dg-pop')||e.target.closest('.place'))) return;
+  if(e.target.closest&&e.target.closest('#map-overlay')) closePop(); },true);
+const cm=closeMapa; closeMapa=function(){ closePop(); return cm.apply(this,arguments); };
+
+/* --- Marcas visuales en el mapa --- */
+const rm=renderMapa; renderMapa=function(){
+  const r=rm.apply(this,arguments);
+  try{
+    const cv=document.getElementById('mapa-canvas'); if(!cv||!isC()) return r;
+    const play=!(mapaEdit&&state.adminUnlocked); cv.classList.toggle('dg-play',play);
+    D().places.forEach(p=>{ const el=cv.querySelector('.place[data-id="'+p.id+'"]'); if(!el) return;
+      const open=canOpen(p); el.classList.toggle('dg-lootable',open); el.classList.toggle('dg-looted',!!p.looted&&p.discovered);
+      el.classList.toggle('dg-dead',!open&&p.discovered); });
+    if(popId&&!document.querySelector('.dg-pop')) mountPop();
+  }catch(e){ console.error(e); }
+  return r;
+};
+})();
+</script>
+<style>
+.dg-pop{position:fixed;width:0;height:0;z-index:600;pointer-events:none}
+.dgp-card{position:absolute;left:0;bottom:14px;width:230px;transform:translateX(-50%);pointer-events:auto;
+  padding:12px 12px 12px;border-radius:16px;background:rgba(22,12,6,.97);border:1px solid rgba(240,200,140,.45);color:#f3e3bb;box-shadow:0 12px 30px rgba(0,0,0,.6);animation:dgpIn .28s cubic-bezier(.2,.9,.3,1.2) both;font-size:13px}
+.dgp-card::after{content:"";position:absolute;left:calc(50% + var(--ax,0px));bottom:-7px;width:12px;height:12px;background:rgba(22,12,6,.97);border-right:1px solid rgba(240,200,140,.45);border-bottom:1px solid rgba(240,200,140,.45);transform:translateX(-50%) rotate(45deg)}
+.dg-pop.below .dgp-card{bottom:auto;top:14px}
+.dg-pop.below .dgp-card::after{bottom:auto;top:-7px;transform:translateX(-50%) rotate(225deg)}
+@keyframes dgpIn{from{opacity:0;margin-bottom:-8px}to{opacity:1;margin-bottom:0}}
+.dgp-x{position:absolute;right:8px;top:8px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:#f3e3bb;font-size:11px;line-height:1;cursor:pointer;padding:0}
+.dgp-title{font-family:var(--font-display);font-size:17px;font-weight:700;padding-right:24px;color:#fff}
+.dgp-sub{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:#e0b27c;margin:2px 0 8px}
+.dgp-list{display:flex;flex-direction:column;gap:5px;max-height:150px;overflow:auto;margin-bottom:10px}
+.dgp-row{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:9px;background:rgba(255,255,255,.06)}
+.dgp-th{width:30px;height:30px;flex:0 0 30px;border-radius:8px;background:rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.dgp-th img{width:100%;height:100%;object-fit:contain}
+.dgp-th .ico{transform:scale(1.25)}
+.dgp-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dgp-go{width:100%;padding:9px}
+</style>
 </body>
 </html>
