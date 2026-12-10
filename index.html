@@ -3687,7 +3687,7 @@ function renderMisiones(){
   const byEp = {};
   state.missions.forEach(m=>{ (byEp[m.episode]=byEp[m.episode]||[]).push(m); });
   const epNums = Object.keys(byEp).map(Number).sort((a,b)=>a-b);
-  const pass = m => misFilter==='all' || (misFilter==='done' ? m.completed : !m.completed);
+  const pass = m => misFilter==='all' || (misFilter==='done' ? m.completed : !m.completed && !m.failed);
   const filtros = [['all','Todas'],['pending','Pendientes'],['done','Completadas']];
   let body = '';
   epNums.forEach(epn=>{
@@ -11535,6 +11535,43 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .bk-spread:not(.edit) .bki-anota:hover{animation:pmNoteWiggle .55s ease-in-out infinite !important;}
 @keyframes pmNoteWiggle{0%,100%{rotate:0deg}20%{rotate:-4deg}45%{rotate:3.5deg}70%{rotate:-2.5deg}}
 @media (prefers-reduced-motion:reduce){.bk-spread:not(.edit) .bki-anota:hover{animation:none !important}}
+</style>`);
+
+/* ================= MISIONES: opción de administrador "no completada" (X en vez de chulito) ================= */
+const MIS_X='<svg class="mis-tick" viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.6 3.6l6.8 6.8M10.4 3.6l-6.8 6.8"/></svg>';
+function misFailedRow(on){ return `<div class="checkrow" style="margin-top:6px;"><div class="toggle ${on?'on':''}" id="m-failed-toggle" onclick="this.classList.toggle('on')"><div class="dot"></div></div> Misión no completada (en vez del chulito se muestra una X)</div>`; }
+function misInjectFailed(fnName,on){
+  const btn=document.querySelector('#modal-box [onclick="'+fnName+'()"]'); if(!btn||!btn.parentElement) return;
+  btn.parentElement.insertAdjacentHTML('beforebegin', misFailedRow(on));
+}
+{ const prev=openCreateMissionModal; openCreateMissionModal=function(){ prev.apply(this,arguments); misInjectFailed('saveNewMission',false); }; }
+{ const prev=openEditMissionModal; openEditMissionModal=function(id){ prev.apply(this,arguments); const m=state.missions.find(x=>x.id===id); misInjectFailed('saveEditedMission',!!(m&&m.failed)); }; }
+{ const prev=saveNewMission; saveNewMission=function(){
+  const t=document.getElementById('m-failed-toggle'), failed=!!(t&&t.classList.contains('on')), n0=state.missions.length;
+  prev.apply(this,arguments);
+  if(failed && state.missions.length>n0){ state.missions[state.missions.length-1].failed=true; save(); renderMisiones(); }
+}; }
+{ const prev=saveEditedMission; saveEditedMission=function(){
+  const t=document.getElementById('m-failed-toggle'), failed=!!(t&&t.classList.contains('on')), id=window._editMissionId;
+  const dn=document.getElementById('m-done-toggle'); if(failed && dn) dn.classList.remove('on');   // no puede estar completada y no completada a la vez
+  prev.apply(this,arguments);
+  const m=state.missions.find(x=>x.id===id); if(!m) return;
+  if(failed){ m.failed=true; } else { delete m.failed; }
+  save(); renderMisiones();
+}; }
+{ const prev=missionCardHtml; missionCardHtml=function(m){
+  const h=prev.apply(this,arguments); if(!m.failed) return h;
+  return h.replace('class="mis ','class="mis failed ').replace(/(<button class="mis-box )([^>]*>)([\s\S]*?)(<\/button>)/, (a,b,c,d,e)=>b+'failed '+c+MIS_X+e).replace('aria-label="Completar misión"','aria-label="Misión no completada"');
+}; }
+{ const prev=toggleMissionComplete; toggleMissionComplete=function(id){
+  const m=state.missions.find(x=>x.id===id);
+  if(m && m.failed){ toast('Esta misión no se completó', true); return; }
+  return prev.apply(this,arguments);
+}; }
+document.head.insertAdjacentHTML('beforeend',`<style>
+.mis-box.failed,.mis-box.failed:not(:disabled):hover{color:#e0594a !important;background:none !important;cursor:default;animation:none !important;}
+.mis-box.failed::before{border-color:#e0594a !important;background:rgba(224,89,74,.1) !important;}
+.mis.failed .mis-name{opacity:.6;}
 </style>`);
 </script>
 </body>
