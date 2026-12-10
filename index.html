@@ -11989,5 +11989,30 @@ const rm=renderMapa; renderMapa=function(){
 .dgp-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dgp-go{width:100%;padding:9px}
 </style>
+<style>
+/* ===== Mapa en computador: arrastrar siempre desplaza el mapa ===== */
+#map-overlay .mo-stage,#map-overlay .mo-stage *{-webkit-user-select:none;user-select:none}
+#map-overlay .mo-stage img{-webkit-user-drag:none;user-drag:none}
+#map-overlay .mo-stage{cursor:grab}
+#map-overlay .mo-stage.panning,#map-overlay .mo-stage.panning *{cursor:grabbing!important}
+#map-overlay .mo-stage .place:hover{transform:translate(-50%,-50%)}
+</style>
+<script>
+(function(){
+  const ST=e=>e.target&&e.target.closest&&e.target.closest('#map-overlay .mo-stage');
+  let dn=null;
+  /* 1) Un sitio seleccionado (modo edición) solo se agarra con el botón izquierdo; con el derecho o el central siempre se desplaza el mapa */
+  const h0=mapaHitSel; mapaHitSel=function(e){ if(e&&e.pointerType==='mouse'&&e.button!==0) return false; return h0.apply(this,arguments); };
+  /* 2) Registrar dónde empezó el gesto */
+  document.addEventListener('pointerdown',e=>{ dn=ST(e)?{x:e.clientX,y:e.clientY,m:false}:null; },true);
+  document.addEventListener('pointermove',e=>{ if(dn&&!dn.m&&Math.hypot(e.clientX-dn.x,e.clientY-dn.y)>4) dn.m=true; },true);
+  /* 3) Si se arrastró, el "clic" que el navegador dispara al soltar se descarta: no selecciona ni abre nada */
+  document.addEventListener('click',e=>{ if(dn&&dn.m&&ST(e)){ e.stopPropagation(); e.preventDefault(); } dn=null; },true);
+  /* 4) Sin arrastre fantasma de imágenes, sin selección de texto, sin autoscroll del botón central ni menú del botón derecho sobre el mapa */
+  ['dragstart','selectstart'].forEach(t=>document.addEventListener(t,e=>{ if(ST(e)) e.preventDefault(); },true));
+  document.addEventListener('mousedown',e=>{ if(ST(e)&&e.button===1) e.preventDefault(); },true);
+  document.addEventListener('contextmenu',e=>{ if(ST(e)&&!(e.target.closest&&e.target.closest('input,textarea'))) e.preventDefault(); },true);
+})();
+</script>
 </body>
 </html>
