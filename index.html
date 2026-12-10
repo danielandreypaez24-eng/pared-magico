@@ -11487,6 +11487,55 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .bkc-th img{width:100%;height:100%;object-fit:contain;display:block;}
 .bkc-th button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#7a1d14;color:#fff;font-size:14px;line-height:1;}
 </style>`);
+
+/* ================= ANOTACIÓN EN EL LIBRO: sin contorno, sacudida y polvo ================= */
+bkTakeNote=function(bid,iid,el){
+  const b=state.books.find(x=>x.id===bid), f=b&&bkFindItem(b,iid); if(!f||!el||el._pmBusy) return;
+  const it=f.it; if(it.taken && !state.adminUnlocked) return;
+  el._pmBusy=true;
+  const left=(f.p%2===0), adm=!!state.adminUnlocked;
+  if(!adm){
+    pmNotes().push({id:uid(),name:(it.anName||'').trim()||'Anotación',img:it.img||null,content:it.anText||'',unread:true,from:b.name||''});
+    it.taken=true; save();
+  }
+  el.style.pointerEvents='none';
+  const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const rect=el.getBoundingClientRect(), dir=left?-1:1;
+  const slide=()=>{
+    pmDust(rect,dir);
+    el.style.transition='transform 1.05s cubic-bezier(.33,0,.2,1), opacity 1.05s ease';
+    el.style.transform=(it.rot?'rotate('+it.rot+'deg) ':'')+'translate('+(dir*30)+'cqw,-5cqw) scale(.85)';
+    el.style.opacity='0';
+    setTimeout(()=>{
+      if(adm) toast('Modo administrador: así lo vería el jugador (no se agrega a Anotaciones)');
+      else toast('Anotación guardada: Historia → Anotaciones');
+      if(document.getElementById('bk-spread')) renderBookReader(bid);
+    },1100);
+  };
+  if(calm || !el.animate){ slide(); return; }
+  el.animate([{rotate:'0deg'},{rotate:'-7deg'},{rotate:'6deg'},{rotate:'-5deg'},{rotate:'4deg'},{rotate:'-2deg'},{rotate:'0deg'}],{duration:420,easing:'ease-in-out'}).onfinish=slide;
+};
+function pmDust(r,dir){
+  if(!document.body.animate) return;
+  const n=22;
+  for(let i=0;i<n;i++){
+    const d=document.createElement('i'), z=3+Math.random()*5;
+    d.style.cssText='position:fixed;z-index:99999;pointer-events:none;border-radius:50%;width:'+z+'px;height:'+z+'px;'
+      +'left:'+(r.left+Math.random()*r.width)+'px;top:'+(r.top+Math.random()*r.height)+'px;'
+      +'background:rgba('+(205+Math.random()*30|0)+','+(180+Math.random()*25|0)+','+(140+Math.random()*25|0)+',.85);filter:blur('+(Math.random()*1.2).toFixed(1)+'px);';
+    document.body.appendChild(d);
+    const dx=dir*(20+Math.random()*90)+(Math.random()-.5)*50, dy=-(10+Math.random()*70)+Math.random()*30, t=700+Math.random()*700;
+    d.animate([{transform:'translate(0,0) scale(1)',opacity:.9},{transform:'translate('+dx+'px,'+dy+'px) scale('+(.4+Math.random()*.8)+')',opacity:0}],
+      {duration:t,delay:Math.random()*260,easing:'cubic-bezier(.2,.6,.3,1)',fill:'both'}).onfinish=()=>d.remove();
+  }
+}
+document.head.insertAdjacentHTML('beforeend',`<style>
+.bki-anota img{box-shadow:none !important;border-radius:0 !important;}
+.bk-spread:not(.edit) .bki-anota{animation:none !important;filter:none !important;}
+.bk-spread:not(.edit) .bki-anota:hover{animation:pmNoteWiggle .55s ease-in-out infinite !important;}
+@keyframes pmNoteWiggle{0%,100%{rotate:0deg}20%{rotate:-4deg}45%{rotate:3.5deg}70%{rotate:-2.5deg}}
+@media (prefers-reduced-motion:reduce){.bk-spread:not(.edit) .bki-anota:hover{animation:none !important}}
+</style>`);
 </script>
 </body>
 </html>
