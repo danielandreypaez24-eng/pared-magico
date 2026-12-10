@@ -2878,6 +2878,7 @@ function collectAssetIds(data){
   // imágenes dentro de los libros: imágenes, pegatinas y las de sus notas
   (data.books||[]).forEach(b=>{ if(!b) return; (b.pages||[]).forEach(pg=>{ ((pg&&pg.items)||[]).forEach(it=>{ if(!it) return; if(it.img) ids.push(it.img); if(it.note&&it.note.imgs) it.note.imgs.forEach(x=>{ if(x) ids.push(x); }); }); }); });
   (data.notes||[]).forEach(n=>{ if(n&&n.img) ids.push(n.img); });
+  (data.books||[]).forEach(b=>{ if(b&&b.cover) ids.push(b.cover); });                  // portadas de los libros
   (data.scrolls||[]).forEach(sc=>{ if(sc&&sc.anota&&sc.anota.img) ids.push(sc.anota.img); });
   return ids;
 }
@@ -11410,6 +11411,82 @@ document.head.insertAdjacentHTML('beforeend','<style>.bki-x{display:none;positio
     if(lastId===iid && now-lastT<400){ lastId=null; openBkItemModal(id,iid); } else { lastId=iid; lastT=now; }
   });
 }; }
+
+/* ================= LIBROS: portada, visibilidad explícita y lista sin cuadros ================= */
+var _bkCoverTmp=null;
+function bkcPrev(){ const d=document.getElementById('bkc-prev'); if(!d) return;
+  d.innerHTML=_bkCoverTmp?`<div class="bkc-th"><img src="${imgSrc(_bkCoverTmp)}" alt=""><button type="button" onclick="_bkCoverTmp=null;bkcPrev()">×</button></div>`:'<span class="bkd-none">Sin portada</span>'; }
+function bkcPick(inp){ const fl=inp.files&&inp.files[0]; if(!fl) return;
+  clReadFile(fl,aid=>{ if(aid){ _bkCoverTmp=aid; bkcPrev(); } else toast('No se pudo leer la imagen', true); inp.value=''; }); }
+function bkcField(){ return `<div class="field"><label>Imagen de portada (se ve en la lista de Historia, sin marco; el nombre va debajo)</label>
+  <input type="file" accept="image/*" data-nocrop onchange="bkcPick(this)"><div id="bkc-prev" style="margin-top:6px;"></div></div>`; }
+
+{ const prev=openAddBookModal; openAddBookModal=function(){
+  prev.apply(this,arguments); _bkCoverTmp=null;
+  const n=document.getElementById('bk-name'); if(!n) return;
+  n.closest('.field').insertAdjacentHTML('afterend', bkcField()+
+   `<label style="display:flex;gap:8px;align-items:center;margin:4px 0 14px;font-size:13px;"><input type="checkbox" id="bk-lock"> Oculto hasta que el jugador lo reciba con un objeto <span style="color:var(--text-low);">(si no lo marcas, el libro aparece en Historia desde el inicio)</span></label>`);
+  bkcPrev();
+}; }
+{ const prev=saveNewBook; saveNewBook=function(){
+  const lk=document.getElementById('bk-lock'), lock=!!(lk&&lk.checked), cover=_bkCoverTmp, n0=state.books.length;
+  prev.apply(this,arguments);
+  if(state.books.length>n0){
+    const b=state.books[state.books.length-1];
+    if(cover) b.cover=cover;
+    if(lock){ b.locked=true; delete b._granted; } else { b.locked=false; b._granted=true; }
+    _bkCoverTmp=null; save();
+    if(historiaView==='historia') renderHistoriaHub();
+  }
+}; }
+{ const prev=openBkInfoModal; openBkInfoModal=function(id){
+  prev.apply(this,arguments);
+  const b=state.books.find(x=>x.id===id), lk=document.getElementById('bki-lock'); if(!b||!lk) return;
+  _bkCoverTmp=b.cover||null;
+  lk.closest('label').insertAdjacentHTML('beforebegin', bkcField()); bkcPrev();
+}; }
+{ const prev=bkSaveInfo; bkSaveInfo=function(id){
+  const b=state.books.find(x=>x.id===id), nm=document.getElementById('bki-name');
+  if(b && nm && nm.value.trim()){ if(_bkCoverTmp) b.cover=_bkCoverTmp; else delete b.cover; }
+  return prev.apply(this,arguments);
+}; }
+
+/* Lista de Historia: solo la imagen y el nombre debajo; sin cuadro, sin número ni porcentaje */
+const BKC_ICON='<svg viewBox="0 0 64 80" width="64%" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true" style="color:var(--gold-dim,#a9744f)"><path d="M10 6h40a6 6 0 0 1 6 6v58H16a6 6 0 0 1-6-6V6z"/><path d="M10 64a6 6 0 0 1 6-6h40"/><path d="M22 20h24M22 30h18"/></svg>';
+{ const prev=renderHistoriaHub; renderHistoriaHub=function(){
+  if(historiaView!=='historia') return prev.apply(this,arguments);
+  try{ bkvTeardown(); }catch(_){}
+  const el=document.getElementById('sec-historia'); if(!el) return;
+  const list=state.books.filter(b=>bookVisible(b));
+  el.innerHTML=`<div class="panel-head"><button class="btn small" onclick="historiaView='hub';renderHistoriaHub();">← Volver</button>
+    <button class="btn gold" onclick="openAddBookModal()">+ Agregar Historia</button></div>
+    ${list.length?`<div class="bkc-grid">${list.map(b=>`
+      <div class="bkc-tile" onclick="openBookReader('${b.id}')">
+        <div class="bkc-img">${b.cover&&imgSrc(b.cover)?`<img src="${imgSrc(b.cover)}" alt="" draggable="false">`:BKC_ICON}</div>
+        <div class="bkc-name">${esc(b.name)}</div>${bkAdmRow(b)}
+      </div>`).join('')}</div>`
+    :'<div class="empty-state" style="margin-top:14px;">No hay tomos disponibles todavía.</div>'}`;
+}; }
+/* Al salir de administrador, la pantalla se actualiza al instante (y se sale del editor del libro) */
+{ const prev=exitAdmin; exitAdmin=function(){
+  prev.apply(this,arguments);
+  if(typeof currentSection!=='undefined' && currentSection==='historia'){
+    _bkEdit=false; _bkSel=null; if(historiaView==='reader') historiaView='historia';
+    renderHistoriaHub();
+  }
+}; }
+document.head.insertAdjacentHTML('beforeend',`<style>
+.bkc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:28px 18px;margin-top:20px;}
+.bkc-tile{cursor:pointer;text-align:center;background:none;border:0;padding:0;box-shadow:none;transition:transform .2s;-webkit-tap-highlight-color:transparent;}
+.bkc-tile:hover{transform:translateY(-3px);} .bkc-tile:active{transform:scale(.97);}
+.bkc-img{aspect-ratio:3/4;display:flex;align-items:flex-end;justify-content:center;}
+.bkc-img img{max-width:100%;max-height:100%;object-fit:contain;display:block;}
+.bkc-name{margin-top:10px;font-family:var(--font-display);font-size:15px;line-height:1.25;color:var(--text-hi);}
+.bkc-tile .bk-adm{margin-top:8px;}
+.bkc-th{position:relative;display:inline-block;width:84px;height:110px;}
+.bkc-th img{width:100%;height:100%;object-fit:contain;display:block;}
+.bkc-th button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#7a1d14;color:#fff;font-size:14px;line-height:1;}
+</style>`);
 </script>
 </body>
 </html>
