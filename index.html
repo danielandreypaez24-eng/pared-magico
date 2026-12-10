@@ -11573,6 +11573,51 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .mis-box.failed::before{border-color:#e0594a !important;background:rgba(224,89,74,.1) !important;}
 .mis.failed .mis-name{opacity:.6;}
 </style>`);
+
+/* ================= ESCRITORIO: modales de tamaño razonable y barra superior ordenada ================= */
+document.head.insertAdjacentHTML('beforeend',`<style>
+.modal-box{max-width:min(560px,calc(100vw - 20px)) !important;max-height:calc((100dvh - 56px) / var(--z));overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--ink-4) transparent;}
+.modal-box.wide{max-width:min(800px,calc(100vw - 20px)) !important;}
+.modal-box.xwide{max-width:min(1000px,calc(100vw - 20px)) !important;}
+@media (min-width:700px){
+  #modal-layer,#submodal-layer{align-items:center;padding-top:28px;padding-bottom:28px;}
+}
+@media (min-width:900px){
+  #topbar{flex-wrap:nowrap !important;gap:18px;}
+  #topbar .page-title{white-space:nowrap;}
+  #topbar .currency-bar{display:flex !important;flex-wrap:nowrap !important;width:auto !important;margin-left:auto;gap:10px !important;align-items:center;}
+  #topbar .currency-bar>.coin{flex:0 0 auto !important;order:1;min-width:92px;justify-content:center;padding:8px 18px;font-size:15px;}
+  #topbar .currency-bar>.btn-convert{flex:0 0 auto !important;white-space:nowrap;padding:10px 18px;}
+  #topbar .currency-bar>.btn-convert:last-child{order:2;}
+  #topbar .currency-bar>.btn-convert:first-child{order:3;margin-left:10px;}
+  .grid:has(>.gobj-tile){grid-template-columns:repeat(auto-fill,minmax(170px,1fr)) !important;}
+}
+</style>`);
+document.head.insertAdjacentHTML('beforeend',`<style>
+@media (min-width:900px){
+  #gobj-catalog-grid.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr)) !important;gap:14px;}
+  #gobj-catalog-grid .gobj-tile{padding:10px;}
+  #gobj-catalog-grid .gobj-tile .gname{font-size:13px;}
+  #gobj-catalog-grid .gobj-tile > div:last-child{font-size:10.5px !important;}
+}
+</style>`);
+/* ================= ESPÍRITUS: poderes equipados cuadrados y del mismo tamaño que los poderes ================= */
+document.head.insertAdjacentHTML('beforeend',`<style>
+.sp-eqslot{position:relative;aspect-ratio:1;padding:6px;overflow:hidden;justify-content:flex-end;gap:2px;}
+.sp-eqslot.empty{min-height:0;aspect-ratio:1;justify-content:center;}
+.sp-eqslot .sp-eqart{position:absolute;inset:0;width:auto;height:auto;z-index:0;}
+.sp-eqslot .sp-eqart img{width:100%;height:100%;object-fit:cover;}
+.sp-eqslot .sp-eqart .sp-fallback svg{width:46%;height:46%;}
+.sp-eqslot:not(.empty)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:68%;background:linear-gradient(0deg,rgba(0,0,0,.82),transparent);pointer-events:none;z-index:1;}
+.sp-eqslot .sp-eqn,.sp-eqslot .sp-eqm,.sp-eqslot .btn{position:relative;z-index:2;}
+.sp-eqslot .sp-eqn{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.9);}
+.sp-eqslot .sp-eqm{color:rgba(255,255,255,.75);}
+.sp-eqslot .btn{padding:6px 8px;font-size:10.5px;}
+@media (min-width:700px){
+  .sp-eq{grid-template-columns:repeat(3,160px);justify-content:start;}
+  .sp-pgrid{grid-template-columns:repeat(auto-fill,160px);justify-content:start;}
+}
+</style>`);
 </script>
 </body>
 </html>
