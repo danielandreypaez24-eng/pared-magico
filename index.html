@@ -4858,7 +4858,7 @@ function onCategoryChange(forceCat, hostId){
       <div id="o-uses-box"></div>`;
     if(!hostId) renderUsesBox();
   } else if(cat==='mapa'){
-    host.innerHTML = `<div class="divider-label">Mapa</div><div style="font-size:12.5px;color:var(--text-low);">Al obtenerlo va a la pared de mapas (máx. 12), no al inventario. Su contenido (sitios, caminos) se agrega abriendo el mapa desde el catálogo con el botón <b>Abrir mapa</b>.</div>`;
+    host.innerHTML = (window.mapSizeFields?mapSizeFields():'') + `<div class="divider-label">Mapa</div><div style="font-size:12.5px;color:var(--text-low);">Al obtenerlo va a la pared de mapas (máx. 12), no al inventario. Su contenido (sitios, caminos) se agrega abriendo el mapa desde el catálogo con el botón <b>Abrir mapa</b>.</div>`;
   } else if(cat==='clave'){
     host.innerHTML = `<div class="divider-label">Objeto Clave</div><div style="font-size:12.5px;color:var(--text-low);">Se muestra solo su ícono en la fila superior del inventario (máx. 8). Mientras no lo descubras se ve únicamente su silueta.</div>`;
   } else if(cat==='arma'){
@@ -5026,7 +5026,7 @@ function saveNewObject(){
       toast('Máximo '+lim+(category==='clave'?' objetos clave':' mapas'), true); return;
     }
   }
-  if(category==='mapa'){ const _o = _editObjId? state.globalObjects.find(x=>x.id===_editObjId):null; obj.mapKey = (_o && _o.mapKey) || obj.id; }
+  if(category==='mapa'){ const _o = _editObjId? state.globalObjects.find(x=>x.id===_editObjId):null; obj.mapKey = (_o && _o.mapKey) || obj.id; if(window.mapSizeSave) mapSizeSave(obj.mapKey); }
   if(isStates){
     const sts = _newObjTemp.states;
     if(!sts.length){ toast('Agrega al menos un estado', true); return; }
@@ -5351,26 +5351,23 @@ function renderLootEditor(){
   const host = document.getElementById('mon-loot-host'); if(!host) return;
   host.innerHTML = `
     <div class="miniform-box">
-      <div id="mon-loot-rows">${_lootTemp.map((l,i)=>{
+      <div id="mon-loot-rows" class="le-grid">${_lootTemp.map((l,i)=>{
         if(l.kind==='moneda'){
-          return `<div class="shop-item-row" style="gap:8px;">
-            <div style="width:34px;height:34px;flex-shrink:0;display:flex;align-items:center;justify-content:center;"><i class="ico ${l.cur||'cobre'}"></i></div>
-            <select style="width:84px;" onchange="_lootTemp[${i}].cur=this.value;renderLootEditor()">${['cobre','plata','oro'].map(c=>`<option value="${c}" ${(l.cur||'cobre')===c?'selected':''}>${c.charAt(0).toUpperCase()+c.slice(1)}</option>`).join('')}</select>
-            <input type="number" min="1" step="1" value="${l.amount||1}" style="width:64px;" title="Cantidad de dinero" oninput="_lootTemp[${i}].amount=parseInt(this.value)||1">
-            <span style="flex:1;"></span>
-            <input type="number" min="0" max="100" step="0.01" value="${l.chance}" style="width:70px;" title="Probabilidad %" oninput="_lootTemp[${i}].chance=this.value;updateLootTotal()">
-            <span style="font-size:12px;color:var(--text-low);">%</span>
-            <button class="btn small red" onclick="_lootTemp.splice(${i},1);renderLootEditor()">✕</button>
+          return `<div class="le-card">
+            <button class="le-x" title="Quitar" onclick="_lootTemp.splice(${i},1);renderLootEditor()">✕</button>
+            <div class="le-th"><i class="ico ${l.cur||'cobre'}"></i></div>
+            <select title="Moneda" onchange="_lootTemp[${i}].cur=this.value;renderLootEditor()">${['cobre','plata','oro'].map(c=>`<option value="${c}" ${(l.cur||'cobre')===c?'selected':''}>${c.charAt(0).toUpperCase()+c.slice(1)}</option>`).join('')}</select>
+            <label>Cant.<input type="number" min="1" step="1" value="${l.amount||1}" title="Cantidad de dinero" oninput="_lootTemp[${i}].amount=parseInt(this.value)||1"></label>
+            <label>%<input type="number" min="0" max="100" step="0.01" value="${l.chance}" title="Probabilidad %" oninput="_lootTemp[${i}].chance=this.value;updateLootTotal()"></label>
           </div>`;
         }
         const o = state.globalObjects.find(x=>x.id===l.objId);
-        return `<div class="shop-item-row" style="gap:8px;">
-          <div style="width:34px;height:34px;background:var(--ink-3);border-radius:6px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;">${o&&slotImgId(o)?`<img src="${imgSrc(slotImgId(o))}" style="width:100%;height:100%;object-fit:contain;">`:'◇'}</div>
-          <span style="flex:1;min-width:0;font-size:13px;">${esc(o?o.name:'(objeto eliminado)')}</span>
-          <input type="number" min="0" max="100" step="0.01" value="${l.chance}" style="width:78px;" title="Probabilidad %" oninput="_lootTemp[${i}].chance=this.value;updateLootTotal()">
-          <span style="font-size:12px;color:var(--text-low);">%</span>
-          <input type="number" min="1" step="1" value="${l.qty||1}" style="width:56px;" title="Cantidad" oninput="_lootTemp[${i}].qty=parseInt(this.value)||1">
-          <button class="btn small red" onclick="_lootTemp.splice(${i},1);renderLootEditor()">✕</button>
+        return `<div class="le-card" title="${esc(o?o.name:'(objeto eliminado)')}">
+          <button class="le-x" title="Quitar" onclick="_lootTemp.splice(${i},1);renderLootEditor()">✕</button>
+          <div class="le-th">${o&&slotImgId(o)?`<img src="${imgSrc(slotImgId(o))}" alt="">`:'◇'}</div>
+          <div class="le-nm">${esc(o?o.name:'(objeto eliminado)')}</div>
+          <label>Cant.<input type="number" min="1" step="1" value="${l.qty||1}" title="Cantidad" oninput="_lootTemp[${i}].qty=parseInt(this.value)||1"></label>
+          <label>%<input type="number" min="0" max="100" step="0.01" value="${l.chance}" title="Probabilidad %" oninput="_lootTemp[${i}].chance=this.value;updateLootTotal()"></label>
         </div>`; }).join('') || '<div style="color:var(--text-low);font-size:12px;">Sin botín: este monstruo no deja nada.</div>'}</div>
       <div id="mon-loot-nada" style="margin-top:10px;font-size:13px;font-weight:700;"></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"><button class="btn small" onclick="addLootItem()">+ Objeto</button><button class="btn small" onclick="addLootCoin()">+ Dinero</button></div>
@@ -8569,7 +8566,7 @@ function mapaBind(){
   const cv=document.getElementById('mapa-canvas'); if(!cv) return;
   cv.querySelectorAll('.place').forEach(el=>{
     const id=el.dataset.id;
-    el.onclick=()=>{ if(!(mapaEdit&&state.adminUnlocked)) mapaTap(id); };
+    el.onclick=()=>{ if(window.dgTool) return; if(mapaEdit&&state.adminUnlocked&&_mapaSel!==id) toast('Seleccionado: arrástralo para moverlo'); mapaTap(id); };
     el.querySelectorAll('.pl-layer button').forEach(b=>{ b.addEventListener('pointerdown',e=>e.stopPropagation()); b.onclick=e=>{ e.stopPropagation(); mapaLayer(id,b.dataset.l); }; });
     const rh=el.querySelector('.pl-resize');
     if(rh){
@@ -8577,7 +8574,7 @@ function mapaBind(){
         if(!(mapaEdit&&state.adminUnlocked)) return;
         e.preventDefault(); e.stopPropagation(); rh.setPointerCapture(e.pointerId);
         const p=mapaData().places.find(x=>x.id===id); const s0=p.size||70, sx=e.clientX, sy=e.clientY, z=(typeof _mv!=='undefined'&&_mv.z)||1;
-        const mv=ev=>{ const d=((ev.clientX-sx)+(ev.clientY-sy))/2/z; p.size=Math.round(Math.max(24,Math.min(600,s0+d*2)));
+        const mv=ev=>{ const d=((ev.clientX-sx)+(ev.clientY-sy))/2/z; p.size=Math.round(Math.max(24,Math.min(600,s0+d*2))); if(mapaData().size==='cus') p.size=Math.max(50,Math.round(p.size/50)*50);
           el.style.setProperty('--ps',p.size+'px'); };
         const up=()=>{ rh.removeEventListener('pointermove',mv); rh.removeEventListener('pointerup',up); rh.removeEventListener('pointercancel',up); save(); };
         rh.addEventListener('pointermove',mv); rh.addEventListener('pointerup',up); rh.addEventListener('pointercancel',up);
@@ -8585,12 +8582,12 @@ function mapaBind(){
       rh.onclick=e=>e.stopPropagation();
     }
     el.addEventListener('pointerdown',e=>{
-      if(!(mapaEdit&&state.adminUnlocked)) return;
-      const p=mapaData().places.find(x=>x.id===id); e.preventDefault(); el.setPointerCapture(e.pointerId);
+      if(!mapaHitSel(e)) return;
+      const p=mapaData().places.find(x=>x.id===id); e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId);
       const r=cv.getBoundingClientRect(); let moved=false; const sx=e.clientX, sy=e.clientY;
       const mv=ev=>{ if(Math.hypot(ev.clientX-sx,ev.clientY-sy)>6) moved=true; if(!moved) return;
         p.x=+Math.max(5,Math.min(95,(ev.clientX-r.left)/r.width*100)).toFixed(2); p.y=+Math.max(6,Math.min(92,(ev.clientY-r.top)/r.height*100)).toFixed(2);
-        el.style.left=p.x+'%'; el.style.top=p.y+'%'; mapaDrawPaths(); };
+        { const D=mapaData(); if(D.size==='cus'){ p.x=+((Math.min(D.cols-1,Math.floor(p.x/100*D.cols))+.5)/D.cols*100).toFixed(2); p.y=+((Math.min(D.rows-1,Math.floor(p.y/100*D.rows))+.5)/D.rows*100).toFixed(2); } } el.style.left=p.x+'%'; el.style.top=p.y+'%'; mapaDrawPaths(); };
       const up=()=>{ el.removeEventListener('pointermove',mv); el.removeEventListener('pointerup',up); el.removeEventListener('pointercancel',up); if(moved) save(); else mapaTap(id); };
       el.addEventListener('pointermove',mv); el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up);
     });
@@ -8627,7 +8624,7 @@ function mapaDeleteOk(id){
 }
 function openPlaceEdit(id){
   mapaInit(); const p=id?mapaData().places.find(x=>x.id===id):null;
-  window._plTmp={size:p?(p.size||70):70, img:p?p.img:null, links:new Set(p?(p.links||[]):[]), discovered:p?!!p.discovered:false, gem:p?!!p.gem:false, nameTop:p?!!p.nameTop:false, nameFront:p?(p.nameFront!==false):true, id};
+  window._plTmp={size:p?(p.size||70):(mapaData().size==='cus'?100:70), img:p?p.img:null, links:new Set(p?(p.links||[]):[]), discovered:p?!!p.discovered:false, gem:p?!!p.gem:false, nameTop:p?!!p.nameTop:false, nameFront:p?(p.nameFront!==false):true, id};
   const others=mapaData().places.filter(x=>x.id!==id);
   openModal(`<h3 class="modal-title">${p?'Editar sitio':'Nuevo sitio'}</h3>
     <div class="field"><label>Nombre</label><input type="text" id="pl-name" value="${p?esc(p.name):''}" placeholder="Ej: Templo acuático"></div>
@@ -8650,7 +8647,10 @@ function plLink(id,btn){ if(_plTmp.links.has(id)) _plTmp.links.delete(id); else 
 function savePlace(){
   const name=document.getElementById('pl-name').value.trim(); if(!name){ toast('Escribe el nombre del sitio',true); return; }
   const t=_plTmp; let p=t.id?mapaData().places.find(x=>x.id===t.id):null; const wasD=p?p.discovered:false;
-  if(!p){ p={id:uid(),x:+(30+Math.random()*40).toFixed(1),y:+(25+Math.random()*45).toFixed(1),links:[]}; mapaData().places.push(p); }
+  if(!p){ p={id:uid(),x:+(30+Math.random()*40).toFixed(1),y:+(25+Math.random()*45).toFixed(1),links:[]}; mapaData().places.push(p);
+    { const D0=mapaData(), st=document.querySelector('#map-overlay .mo-stage');
+      if(D0.size==='cus'&&st&&D0.cols&&D0.rows){ const cx=(st.clientWidth/2-_mv.tx)/_mv.z/MAPW, cy=(st.clientHeight/2-_mv.ty)/_mv.z/MAPH;
+        p.x=+((Math.min(D0.cols-1,Math.max(0,Math.floor(cx*D0.cols)))+.5)/D0.cols*100).toFixed(2); p.y=+((Math.min(D0.rows-1,Math.max(0,Math.floor(cy*D0.rows)))+.5)/D0.rows*100).toFixed(2); } } }
   p.desc=(document.getElementById('pl-desc').value||'').trim();
   p.diff=t.diff||0;
   p.name=name; p.size=t.size||70; p.img=t.img||null; p.discovered=t.discovered; p.gem=t.gem; p.nameTop=!!t.nameTop; p.nameFront=t.nameFront!==false; p.links=[...t.links];
@@ -8682,10 +8682,29 @@ function mapaCenterOn(px,py,z){
   const st=document.querySelector('#map-overlay .mo-stage'); if(!st) return;
   _mv.z=z; _mv.tx=st.clientWidth/2-px/100*MAPW*z; _mv.ty=st.clientHeight/2-py/100*MAPH*z; mapaApply();
 }
+/* Un sitio solo se agarra para moverlo si el puntero toca su imagen (no su nombre ni el espacio vacío/transparente). Todo lo demás desplaza el mapa. */
+function mapaHitSel(e){
+  if(!(mapaEdit&&state.adminUnlocked)||window.dgTool) return false;
+  const pe=e.target.closest&&e.target.closest('.place'); if(!pe||pe.dataset.id!==_mapaSel) return false;
+  if(e.target.closest('.pl-resize,.pl-layer')) return true;
+  const box=pe.querySelector('.pl-img'); if(!box) return false;
+  const r=box.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) return false;
+  const im=box.querySelector(':scope > img'); if(!im||!im.complete||!im.naturalWidth) return true;
+  try{
+    const ir=im.getBoundingClientRect();
+    if(e.clientX<ir.left||e.clientX>ir.right||e.clientY<ir.top||e.clientY>ir.bottom) return false;
+    const sx=Math.min(im.naturalWidth-1,Math.max(0,Math.floor((e.clientX-ir.left)/ir.width*im.naturalWidth)));
+    const sy=Math.min(im.naturalHeight-1,Math.max(0,Math.floor((e.clientY-ir.top)/ir.height*im.naturalHeight)));
+    const cv=mapaHitSel._c||(mapaHitSel._c=document.createElement('canvas')); cv.width=cv.height=1;
+    const g=cv.getContext('2d',{willReadFrequently:true}); g.clearRect(0,0,1,1); g.drawImage(im,sx,sy,1,1,0,0,1,1);
+    return g.getImageData(0,0,1,1).data[3]>24;
+  }catch(_){ return true; }
+}
 function mapaBindPan(st){
   const ptrs=new Map(); let pan=null, pinch=null, moved=false; const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   st.addEventListener('pointerdown',e=>{
-    if(e.target.closest('.place')&&mapaEdit&&state.adminUnlocked) return;
+    if(mapaHitSel(e)) return;
     ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(ptrs.size===1){ pan={sx:e.clientX,sy:e.clientY,tx:_mv.tx,ty:_mv.ty}; moved=false; }
     else if(ptrs.size===2){ const v=[...ptrs.values()]; pinch={d:dist(v[0],v[1]),z:_mv.z,cx:(v[0].x+v[1].x)/2,cy:(v[0].y+v[1].y)/2,tx:_mv.tx,ty:_mv.ty}; moved=true; }
@@ -9115,10 +9134,9 @@ function openMonsterInfo(id){
     <div class="mi-lbl">Descripción</div><div class="mi-p">${esc(m.desc)||'Sin descripción.'}</div>
     ${(m.abilities&&m.abilities.length)?`<div class="mi-lbl">Habilidades</div>${m.abilities.map(a=>`<div class="mi-ab"><b class="${rarClass(a.rarity)}">${esc(a.name)}</b><span>${esc(a.desc||'Sin descripción.')}</span></div>`).join('')}`:''}
     <div class="mi-lbl">Botín</div>
-    ${loot.length?loot.map(l=>{ if(l.kind==='moneda') return `<div class="mi-loot"><div class="th"><i class="ico ${l.cur||'cobre'}"></i></div><div class="nm">${l.amount} de ${esc(l.cur||'cobre')}</div><div class="pc">${l.chance}%</div></div>`; const o=state.globalObjects.find(x=>x.id===l.objId); const im=slotImgId(o);
-      return `<div class="mi-loot"><div class="th">${im?`<img src="${imgSrc(im)}" alt="">`:''}</div><div class="nm">${esc(o.name)}</div><div class="pc">x${l.qty||1} · ${l.chance}%</div></div>`; }).join(''):'<div class="mi-p">No hay botín.</div>'}
+    ${loot.length?`<div class="lt-grid">${loot.map(lootTile).join('')}</div>`:'<div class="mi-p">No hay botín.</div>'}
     ${(m.kind==='magico' && (m.cpDrops||[]).length)?`<div class="mi-lbl">Puntos de crestol</div><div class="mi-p">${m.cpDrops.map(x=>x.amount+' con '+x.chance+'%').join(' · ')}</div>`:''}
-    <div class="mi-lbl">${boss?'Recompensa por derrotarlo':'Recompensa al completar la cacería'}</div><div class="mi-p" style="display:flex;align-items:center;gap:8px;">${reward}</div>
+    <div class="mi-lbl">${boss?'Recompensa por derrotarlo':'Recompensa al completar la cacería'}</div>${rewardCard(m,hasReward)}
     <div class="mi-actions">${actions}<button class="btn ghost" style="flex-basis:100%" onclick="closeModal()">Cerrar</button></div>`);
 }
 
@@ -9848,7 +9866,7 @@ function showLevelUp(ev){
   const MS={peq:[2400,1350,'Pequeño'], med:[3600,2025,'Mediano'], gra:[4800,2700,'Grande']};
   function sizeApply(){
     let k='peq'; try{ k=mapaData().size||'peq'; }catch(e){}
-    const d=MS[k]||MS.peq; MAPW=d[0]; MAPH=d[1];
+    const d=MS[k]||MS.peq; MAPW=d[0]; MAPH=d[1]; try{ const D0=mapaData(); if(D0.size==='cus'){ MAPW=D0.cols*100; MAPH=D0.rows*100; } }catch(e){}
     const pan=document.getElementById('mo-pan'); if(pan){ pan.style.width=MAPW+'px'; pan.style.height=MAPH+'px'; }
   }
   window.mapaApplySize=sizeApply;
@@ -11643,6 +11661,137 @@ function renewDailyMissions(oldEp, newEp){
   if(n) setTimeout(()=>toast(n===1?'Misión diaria renovada':n+' misiones diarias renovadas'),1800);
   return r;
 }; }
+</script>
+<style>
+.mo-pan .map-paper.dungeon{background:#0d0907!important;background-image:none!important}
+.dg-cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.map-paper.dungeon .pl-name{color:#f1dfb8!important;text-shadow:0 1px 3px #000!important}
+#dg-bar{position:absolute;z-index:8;left:50%;transform:translateX(-50%);bottom:calc(66px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;justify-content:center;gap:5px;max-width:94vw;padding:6px;border-radius:16px;background:rgba(20,11,5,.85);border:1px solid rgba(241,223,184,.18);backdrop-filter:blur(8px)}
+#dg-bar button{display:flex;align-items:center;gap:6px;border-radius:999px;border:1px solid rgba(241,223,184,.2);background:transparent;color:#f1dfb8;font-size:11.5px;padding:6px 11px}
+#dg-bar button.on{background:#DB9F75;color:#1a0f08;border-color:#DB9F75;font-weight:700}
+#dg-bar i{width:12px;height:12px;border-radius:3px;border:1px solid rgba(255,255,255,.35)}
+</style>
+<script>
+/* ===== MAPA: dimensión al crear + modo personalizado (mazmorra) + arrastre sin mover estructuras ===== */
+(function(){
+const TL=[['0','Roca','#16110d'],['1','Piso','#6b5d4d'],['2','Muro','#3a2f28'],['3','Puerta','#8a5a2b'],['4','Agua','#2f6f9a'],['5','Escalera','#9a8f7d'],['6','Trampa','#6b5d4d'],['7','Lava','#d4561a']], CV=48;
+window.dgTool=null; let undo=[];
+const D=()=>mapaData(), isC=()=>D().size==='cus', cl=(v,a,b)=>Math.max(a,Math.min(b,parseInt(v)||a));
+window.mapSizeFields=function(d){
+  if(!d){ d={}; try{ const o=typeof _editObjId!=='undefined'&&_editObjId&&state.globalObjects.find(x=>x.id===_editObjId); if(o) d=(state.mapsData||{})[o.mapKey||o.id]||{}; }catch(e){} }
+  const k=d.size||'peq', c=d.cols||24, r=d.rows||14;
+  return `<div class="divider-label">Dimensión del mapa</div><div class="field"><select id="ms-k" onchange="document.getElementById('ms-cus').style.display=this.value==='cus'?'block':'none'">${[['peq','Pequeño · 2400×1350'],['med','Mediano · 3600×2025'],['gra','Grande · 4800×2700'],['cus','Personalizado (tipo mazmorra)']].map(([v,l])=>`<option value="${v}" ${v===k?'selected':''}>${l}</option>`).join('')}</select></div>
+  <div id="ms-cus" style="display:${k==='cus'?'block':'none'}"><div style="display:flex;gap:8px"><div class="field" style="flex:1"><label>Columnas (4–60)</label><input type="number" id="ms-c" min="4" max="60" value="${c}"></div><div class="field" style="flex:1"><label>Filas (4–60)</label><input type="number" id="ms-r" min="4" max="60" value="${r}"></div></div>
+  <div style="font-size:11.5px;color:var(--text-low);margin-bottom:10px">Cada casilla mide 100 px. Dentro del mapa: «Mover / Tamaño» abre la paleta (roca, piso, muro, puerta, agua…) para diseñar cada espacio.</div></div>`;
+};
+function setDims(d,k,c,r){ d.size=k; if(k==='cus'){ c=cl(c,4,60); r=cl(r,4,60); const old=d.tiles||[]; d.cols=c; d.rows=r; d.tiles=Array.from({length:r},(_,j)=>((old[j]||'')+'0'.repeat(c)).slice(0,c)); } }
+window.mapSizeSave=function(key){ const e=document.getElementById('ms-k'); if(!e) return; state.mapsData=state.mapsData||{}; const d=state.mapsData[key]||(state.mapsData[key]={places:[],currentPlace:null}); setDims(d,e.value,(document.getElementById('ms-c')||{}).value,(document.getElementById('ms-r')||{}).value); };
+window.openMapSizeModal=function(){ openModal(`<h3 class="modal-title">Dimensión del mapa</h3>${mapSizeFields(D())}<p style="font-size:12px;color:var(--text-low);line-height:1.45;margin:0 0 12px">Los sitios conservan su posición proporcional. Las nubes se recolocan.</p><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn gold" onclick="mapSizeApply()">Aplicar</button></div>`); };
+window.mapSizeApply=function(){ const d=D(); setDims(d,document.getElementById('ms-k').value,(document.getElementById('ms-c')||{}).value,(document.getElementById('ms-r')||{}).value);
+  try{ fogData().cleared={}; _fogCache={sig:'',list:[]}; _bSig=''; }catch(e){} save(); closeModal(); mapaApplySize(); renderMapa();
+  const cur=d.places.find(p=>p.id===d.currentPlace), st=document.querySelector('#map-overlay .mo-stage'); if(st) mapaCenterOn(cur?cur.x:50,cur?cur.y:50,Math.max(Math.max(st.clientWidth/MAPW,st.clientHeight/MAPH),.8)); };
+function dgDraw(){
+  const cv=document.getElementById('mapa-canvas'); if(!cv) return; let c=cv.querySelector('.dg-cv');
+  if(!isC()){ if(c) c.remove(); cv.classList.remove('dungeon'); return; }
+  const d=D(); cv.classList.add('dungeon'); if(!c){ c=document.createElement('canvas'); c.className='dg-cv'; cv.insertBefore(c,cv.firstChild); }
+  c.width=d.cols*CV; c.height=d.rows*CV; const g=c.getContext('2d');
+  for(let j=0;j<d.rows;j++) for(let i=0;i<d.cols;i++){
+    const t=(d.tiles[j]||'')[i]||'0', x=i*CV, y=j*CV, h=((i*73856093)^(j*19349663))>>>0;
+    g.fillStyle=(TL.find(a=>a[0]===t)||TL[0])[2]; g.fillRect(x,y,CV,CV); if(t==='0') continue;
+    g.fillStyle='rgba('+((h&1)?'255,255,255':'0,0,0')+','+((h%7)/90)+')'; g.fillRect(x,y,CV,CV);
+    g.strokeStyle='rgba(0,0,0,.35)'; g.lineWidth=1.5; g.strokeRect(x+.5,y+.5,CV-1,CV-1);
+    if(t==='2'){ g.strokeStyle='rgba(0,0,0,.5)'; g.beginPath(); g.moveTo(x,y+16);g.lineTo(x+CV,y+16);g.moveTo(x,y+32);g.lineTo(x+CV,y+32);g.moveTo(x+24,y);g.lineTo(x+24,y+16);g.moveTo(x+12,y+16);g.lineTo(x+12,y+32);g.moveTo(x+36,y+16);g.lineTo(x+36,y+32);g.moveTo(x+24,y+32);g.lineTo(x+24,y+48);g.stroke(); }
+    else if(t==='3'){ g.fillStyle='#4a2c10'; g.fillRect(x+8,y+6,CV-16,CV-12); g.fillStyle='#d9b45a'; g.fillRect(x+CV-16,y+CV/2-2,4,4); }
+    else if(t==='4'){ g.strokeStyle='rgba(255,255,255,.35)'; g.beginPath(); for(let k=0;k<2;k++){ g.moveTo(x+4,y+16+k*18); g.quadraticCurveTo(x+14,y+8+k*18,x+24,y+16+k*18); g.quadraticCurveTo(x+34,y+24+k*18,x+44,y+16+k*18); } g.stroke(); }
+    else if(t==='5'){ g.strokeStyle='rgba(0,0,0,.5)'; g.beginPath(); for(let k=1;k<6;k++){ g.moveTo(x+4,y+k*8);g.lineTo(x+CV-4,y+k*8); } g.stroke(); }
+    else if(t==='6'){ g.fillStyle='#bfc3c8'; for(let a=0;a<3;a++) for(let b=0;b<3;b++){ const px=x+8+a*14, py=y+8+b*14; g.beginPath(); g.moveTo(px,py+10);g.lineTo(px+5,py);g.lineTo(px+10,py+10);g.fill(); } }
+    else if(t==='7'){ g.fillStyle='#ffb347'; g.beginPath(); g.arc(x+14+(h%20),y+14+((h>>3)%20),5,0,6.3); g.fill(); }
+  }
+}
+function cellAt(e){ const r=document.querySelector('#mapa-canvas .dg-cv').getBoundingClientRect(), d=D(); return [Math.floor((e.clientX-r.left)/r.width*d.cols),Math.floor((e.clientY-r.top)/r.height*d.rows)]; }
+function put(i,j){ const d=D(); if(i<0||j<0||i>=d.cols||j>=d.rows) return false; const row=d.tiles[j], ch=window.dgTool; if(row[i]===ch) return false; d.tiles[j]=row.slice(0,i)+ch+row.slice(i+1); return true; }
+function stroke(a,b){ const n=Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]),1); let ch=false; for(let s=0;s<=n;s++) ch=put(Math.round(a[0]+(b[0]-a[0])*s/n),Math.round(a[1]+(b[1]-a[1])*s/n))||ch; return ch; }
+function bindPaint(){
+  const st=document.querySelector('#map-overlay .mo-stage'); if(!st||st._dg) return; st._dg=1;
+  st.addEventListener('pointerdown',e=>{
+    if(!window.dgTool||!isC()||!mapaEdit||e.target.closest('button')||(e.pointerType==='mouse'&&e.button!==0)) return;
+    e.stopImmediatePropagation(); e.preventDefault(); undo.push(D().tiles.slice()); if(undo.length>40) undo.shift();
+    let last=cellAt(e); stroke(last,last); dgDraw(); try{ st.setPointerCapture(e.pointerId); }catch(_){}
+    const mv=ev=>{ const c=cellAt(ev); if(stroke(last,c)) dgDraw(); last=c; };
+    const up=()=>{ st.removeEventListener('pointermove',mv); st.removeEventListener('pointerup',up); st.removeEventListener('pointercancel',up); save(); };
+    st.addEventListener('pointermove',mv); st.addEventListener('pointerup',up); st.addEventListener('pointercancel',up);
+  },true);
+}
+function bar(){
+  const ov=document.getElementById('map-overlay'); let b=document.getElementById('dg-bar');
+  if(!(ov&&ov.classList.contains('show')&&state.adminUnlocked&&mapaEdit&&isC())){ if(b) b.remove(); window.dgTool=null; return; }
+  if(!b){ b=document.createElement('div'); b.id='dg-bar'; ov.appendChild(b); }
+  b.innerHTML=`<button class="${window.dgTool?'':'on'}" onclick="dgPick(null)">✋ Mover</button>`+TL.map(t=>`<button class="${window.dgTool===t[0]?'on':''}" onclick="dgPick('${t[0]}')"><i style="background:${t[2]}"></i>${t[1]}</button>`).join('')+`<button onclick="dgUndo()">↶ Deshacer</button><button onclick="openPlaceEdit(null)" style="border-color:#DB9F75">＋ Objeto / imagen</button>`;
+  const st=ov.querySelector('.mo-stage'); if(st) st.style.cursor=window.dgTool?'crosshair':'';
+}
+window.dgPick=k=>{ window.dgTool=k; bar(); };
+window.dgUndo=()=>{ const t=undo.pop(); if(!t) return; D().tiles=t; save(); dgDraw(); };
+const r0=renderMapa; renderMapa=function(){ const r=r0.apply(this,arguments); try{ dgDraw(); bar(); bindPaint(); }catch(e){ console.error(e); } return r; };
+const c0=closeMapa; closeMapa=function(){ const b=document.getElementById('dg-bar'); if(b) b.remove(); window.dgTool=null; return c0.apply(this,arguments); };
+})();
+</script>
+<style>
+.lt-grid{display:flex;flex-wrap:wrap;gap:8px}
+.lt{position:relative;width:58px;height:58px;border-radius:12px;background:var(--ink-2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:help;flex:0 0 58px;outline:none;transition:transform .15s,border-color .15s}
+.lt:hover,.lt:focus,.lt.on{transform:translateY(-2px);border-color:var(--gold-bright,#e0b27c)}
+.lt img{width:100%;height:100%;object-fit:contain;padding:4px;box-sizing:border-box;pointer-events:none}
+.lt .ico{transform:scale(1.4)}
+.lt .lq{position:absolute;right:3px;bottom:2px;font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000;pointer-events:none}
+#lt-tip{position:fixed;z-index:99999;display:none;pointer-events:none;max-width:220px;padding:8px 11px;border-radius:10px;background:rgba(18,10,5,.97);border:1px solid rgba(240,200,140,.35);color:#f3e3bb;font-size:12.5px;line-height:1.4;box-shadow:0 8px 22px rgba(0,0,0,.55)}
+#lt-tip b{display:block;font-size:13px;margin-bottom:2px;color:#fff}
+#lt-tip span{display:block;color:#e0b27c}
+.mi-reward{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:linear-gradient(135deg,rgba(224,178,124,.18),rgba(224,178,124,.05));border:1.5px solid var(--gold-bright,#e0b27c);box-shadow:0 0 18px rgba(224,178,124,.18)}
+.mi-reward .lt{width:54px;height:54px;flex-basis:54px;border-color:var(--gold-bright,#e0b27c);cursor:default}
+.mi-reward .rw-tx{flex:1;min-width:0}.mi-reward .rw-tx b{display:block;font-size:14.5px}.mi-reward .rw-tx span{font-size:12px;color:var(--text-low)}
+.mi-reward.none{background:none;border:1px dashed var(--line);box-shadow:none;color:var(--text-low);font-size:13px}
+.le-grid{display:flex;flex-wrap:wrap;gap:8px}
+.le-card{position:relative;width:96px;padding:6px;border-radius:12px;background:var(--glass);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:4px}
+.le-th{width:44px;height:44px;border-radius:9px;background:var(--ink-3);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.le-th img{width:100%;height:100%;object-fit:contain}
+.le-nm{font-size:10.5px;line-height:1.1;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.le-card label{display:flex;align-items:center;gap:3px;font-size:10px;color:var(--text-low);width:100%}
+.le-card input,.le-card select{width:100%;min-width:0;padding:3px 4px;font-size:12px}
+.le-x{position:absolute;right:-6px;top:-6px;width:20px;height:20px;border-radius:50%;border:0;background:#c0392b;color:#fff;font-size:10px;line-height:1;padding:0;cursor:pointer}
+</style>
+<script>
+/* ===== Botín en cuadrículas con información al pasar el mouse + recompensa destacada ===== */
+function lootTile(l){
+  let img='', name, qty, tip;
+  if(l.kind==='moneda'){ const c=l.cur||'cobre'; name=c.charAt(0).toUpperCase()+c.slice(1); qty=l.amount||1; img='<i class="ico '+c+'"></i>'; }
+  else{ const o=state.globalObjects.find(x=>x.id===l.objId); if(!o) return ''; name=o.name; qty=l.qty||1; const im=slotImgId(o); img=im?'<img src="'+imgSrc(im)+'" alt="" draggable="false">':'<span style="font-size:22px;opacity:.6">◇</span>'; }
+  return '<div class="lt" tabindex="0" data-n="'+esc(name)+'" data-q="'+qty+'" data-c="'+l.chance+'">'+img+(qty>1?'<span class="lq">x'+qty+'</span>':'')+'</div>';
+}
+function rewardCard(m,has){
+  if(!has) return '<div class="mi-reward none">Sin recompensa</div>';
+  if(m.rewardType==='moneda'){ const c=m.rewardCurrency||'cobre';
+    return '<div class="mi-reward"><div class="lt"><i class="ico '+c+'"></i></div><div class="rw-tx"><b>'+(m.rewardAmount||0)+' de '+c+'</b><span>Dinero</span></div></div>'; }
+  const o=state.globalObjects.find(x=>x.id===m.rewardObjId), im=o&&slotImgId(o);
+  return '<div class="mi-reward"><div class="lt">'+(im?'<img src="'+imgSrc(im)+'" alt="" draggable="false">':'<span style="font-size:22px;opacity:.6">◇</span>')+'</div><div class="rw-tx"><b>'+esc(o?o.name:'(objeto eliminado)')+'</b><span>Objeto</span></div></div>';
+}
+(function(){
+  let tip=null, cur=null;
+  const get=()=>tip||(tip=Object.assign(document.body.appendChild(document.createElement('div')),{id:'lt-tip'}));
+  function show(el){
+    if(!el.dataset.n) return; cur=el; const t=get();
+    t.innerHTML='<b>'+el.dataset.n+'</b><span>Probabilidad: '+el.dataset.c+'%</span><span>Cantidad: '+el.dataset.q+'</span>';
+    t.style.display='block'; const r=el.getBoundingClientRect(), w=t.offsetWidth, h=t.offsetHeight;
+    t.style.left=Math.max(6,Math.min(innerWidth-w-6,r.left+r.width/2-w/2))+'px';
+    t.style.top=(r.top-h-8<6?r.bottom+8:r.top-h-8)+'px';
+    document.querySelectorAll('.lt.on').forEach(n=>n.classList.remove('on')); el.classList.add('on');
+  }
+  function hide(){ if(tip) tip.style.display='none'; document.querySelectorAll('.lt.on').forEach(n=>n.classList.remove('on')); cur=null; }
+  document.addEventListener('mouseover',e=>{ const el=e.target.closest&&e.target.closest('.lt'); if(el) show(el); });
+  document.addEventListener('mouseout',e=>{ if(e.target.closest&&e.target.closest('.lt')) hide(); });
+  document.addEventListener('focusin',e=>{ const el=e.target.closest&&e.target.closest('.lt'); if(el) show(el); });
+  document.addEventListener('focusout',hide);
+  document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('.lt'); if(!el){ hide(); return; } if(cur===el&&tip&&tip.style.display==='block'&&e.detail===0) hide(); else show(el); });  // táctil: tocar muestra
+  document.addEventListener('scroll',hide,true);
+})();
 </script>
 </body>
 </html>
