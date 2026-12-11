@@ -4501,7 +4501,7 @@ function getCraftableRecipes(){
       const owned = state.globalObjects.filter(f=>f.category==='fragmento_tipo' && f.fragmentBaseId===obj.id).some(f=>ownedQty(f.id)>0);
       if(owned) recipes.push({type:'fragmento', base:obj});
     }
-    if((obj.category==='artefacto'||obj.category==='pocion'||(obj.category==='equipamiento'&&obj.craftable)) && !obj.noCraft && obj.ingredients && obj.ingredients.length){
+    if((obj.category==='artefacto'||obj.category==='pocion'||obj.craftable) && !obj.noCraft && obj.ingredients && obj.ingredients.length){
       const started = obj.ingredients.some(ing=>ingOwned(ing)>0);
       if(started) recipes.push({type:'ingredientes', base:obj});
     }
@@ -4846,6 +4846,9 @@ function prefillObjectForm(o){
     { const rh=document.getElementById('o-rest-hp'), rm=document.getElementById('o-rest-mp'); if(o.restore){ if(rh&&o.restore.hp) rh.value=o.restore.hp; if(rm&&o.restore.mp) rm.value=o.restore.mp; } }
     if(o.effect){ setv('o-effect-name', o.effect.name); setv('o-effect-desc', o.effect.desc); setv('o-effect-color', o.effect.color); }
   }
+  if(o.craftable && !['equipamiento','artefacto','pocion'].includes(o.category)){
+    const cr2=document.getElementById('o-craftable'); if(cr2){ cr2.checked=true; toggleEquipCraft(); }
+  }
 }
 const OBJ_BASE_OPTS = `<optgroup label="Equipamiento">
         <option value="equip-casco">Casco</option><option value="equip-pechera">Pechera</option><option value="equip-pantalones">Pantalones</option>
@@ -4980,7 +4983,6 @@ function saveAbility(){
 }
 function openAddIngredient(){
   openObjectPicker((obj)=>{
-    if(obj.category!=='material' && obj.category!=='artefacto'){ toast('Solo se permiten Materiales o Artefactos como ingredientes', true); return; }
     if(obj.id===_editObjId){ toast('Un objeto no puede ser ingrediente de sí mismo', true); return; }
     ingAdd(obj, _newObjTemp.ingredients, renderIngredientChips);
   });
@@ -5052,6 +5054,13 @@ function saveNewObject(){
     }
     if(category==='pocion' && document.getElementById('o-effect-name').value.trim()){
       obj.effect = {name:document.getElementById('o-effect-name').value.trim(), desc:document.getElementById('o-effect-desc').value.trim(), color:document.getElementById('o-effect-color').value};
+    }
+  }
+  if(!['equipamiento','artefacto','pocion','fragmento_base','fragmento_tipo'].includes(category) && !isStates){
+    const crEl2=document.getElementById('o-craftable');
+    if(crEl2 && crEl2.checked){
+      if(!_newObjTemp.ingredients.length){ toast('Agrega al menos un ingrediente para poder craftearlo', true); return; }
+      obj.craftable=true; obj.ingredients=_newObjTemp.ingredients.slice();
     }
   }
   // link final object id onto fragment base too, if just created a fragmento_base with target
@@ -13741,6 +13750,28 @@ setInterval(invPwTick,200);
     if(left>0){ toast('En espera: '+Math.ceil(left/1000)+' s',true); return; }
     const before=vitalsOf(pid).mp, r=_su.apply(this,arguments);
     if(vitalsOf(pid).mp<before){ const w=invPwInfo(pid,'s',id); if(w) pwCdStart(pid,'s',id,w.cd); }
+    return r;
+  };
+}
+</script>
+<script>
+/* ===== Crafteo disponible en todas las categorías ===== */
+{ const _occAll=onCategoryChange;
+  onCategoryChange=function(forceCat,hostId){
+    const r=_occAll.apply(this,arguments);
+    if(hostId) return r;
+    const sel=document.getElementById('o-category'); if(!sel) return r;
+    const cat=(typeof forceCat==='string'&&forceCat)?forceCat:sel.value;
+    const host=document.getElementById('o-category-fields'); if(!host) return r;
+    if(cat==='estados'||cat.startsWith('equip-')||['artefacto','pocion','fragmento_base','fragmento_tipo'].includes(cat)) return r;
+    if(document.getElementById('o-craftable')) return r;
+    host.insertAdjacentHTML('beforeend',`<div class="divider-label">Crafteo</div><div class="miniform-box">
+      <label class="checkrow"><input type="checkbox" id="o-craftable" onchange="toggleEquipCraft()"> Se puede craftear</label>
+      <div id="o-craft-box" style="display:none;margin-top:8px;">
+        <label style="font-size:12px;color:var(--text-low);text-transform:uppercase;">Ingredientes (cualquier objeto)</label>
+        <div id="o-ingredients-list" class="chip-list"></div>
+        <button class="btn small" style="margin-top:8px;" onclick="openAddIngredient()">+ Agregar Ingredientes</button>
+      </div></div>`);
     return r;
   };
 }
