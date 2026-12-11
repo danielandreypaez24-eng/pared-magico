@@ -6437,8 +6437,7 @@ goTo = function(sec){
     setTimeout(()=>{   // la música cambia después de pintar la sección, para no trabar la entrada
       if(currentSlot==null) return;
       if(sec==='negocios') playBgMusicCategory('tienda');
-      else if(sec==='misiones' && state.missions.some(m=>m.type==='jefe' && !m.completed && m.sonarJefe)) playBgMusicCategory('jefes');
-      else playBgMusicCategory(bgMusicUserChoice);
+      else playBgMusicCategory(bgMusicUserChoice);   // la música del jefe ahora se enciende con su botón
     }, 80);
   }
 };
@@ -12902,5 +12901,237 @@ saveEditedMission=function(){
 })();
 </script>
 
+<style>
+/* ===== MISIONES: principales en un panel fijo a la derecha (pantallas anchas) ===== */
+@media(min-width:1050px){
+  #sec-misiones.active:has(.mp-band){
+    display:grid; grid-template-columns:minmax(0,760px) 340px; column-gap:30px; justify-content:center; align-items:start;
+  }
+  #sec-misiones.active:has(.mp-band) > *{grid-column:1; min-width:0;}
+  #sec-misiones.active:has(.mp-band) > .mp-band{
+    grid-column:2; grid-row:1 / span 8; align-self:start;
+    position:sticky; top:84px; margin:0;
+    max-height:calc(100dvh - 110px); overflow-y:auto; overscroll-behavior:contain;
+    padding:0 6px 6px 2px; scrollbar-width:thin;
+  }
+  #sec-misiones.active:has(.mp-band) > .mp-band::before{
+    content:'Misiones principales'; position:sticky; top:0; z-index:2; display:block;
+    padding:2px 0 8px; background:var(--ink-0);
+    font:800 11px var(--font-body); letter-spacing:1.6px; text-transform:uppercase; color:var(--gold);
+  }
+}
+</style>
+<style>
+/* ===== MISIONES JEFE: barra de vida, ataques y música ===== */
+.boss-wrap{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.boss-bar{position:relative;height:16px;border-radius:999px;background:rgba(0,0,0,.45);border:1px solid #5c2b28;overflow:hidden}
+.boss-ghost,.boss-fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px}
+.boss-ghost{background:rgba(255,235,235,.55);transition:width .7s ease .45s}
+.boss-fill{background:linear-gradient(90deg,#d23a2e,#a3306f 55%,#6a2fb0);transition:width .4s cubic-bezier(.3,.8,.3,1)}
+.boss-txt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 10.5px var(--font-body);letter-spacing:.6px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.8);font-variant-numeric:tabular-nums}
+.boss-bar.hit{animation:bossShake .4s ease}
+.boss-bar.hit .boss-fill{animation:bossBlink .7s steps(1) 1}
+@keyframes bossBlink{0%{filter:brightness(2.6) saturate(.6)}20%{filter:brightness(.55)}40%{filter:brightness(2.4)}60%{filter:brightness(.6)}80%{filter:brightness(2)}100%{filter:none}}
+@keyframes bossShake{0%,100%{transform:none}25%{transform:translateX(-3px)}60%{transform:translateX(3px)}}
+.boss-bar.dead{opacity:.55}
+.boss-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.boss-music{flex:none;width:34px;height:30px;display:inline-flex;align-items:center;justify-content:center;background:none;border:1px solid var(--hairline);border-radius:999px;color:var(--text-mid);cursor:pointer}
+.boss-music svg{width:16px;height:16px}
+.boss-music:hover{border-color:var(--gold-dim);color:var(--gold-bright)}
+.boss-music.on{background:rgba(163,48,111,.22);border-color:#a3306f;color:#ffb3d6;box-shadow:0 0 12px rgba(163,48,111,.5)}
+.boss-atk{display:flex;gap:6px;flex-wrap:wrap}
+.boss-hit{display:inline-flex;align-items:baseline;gap:6px;background:var(--ink-2);border:1px solid var(--hairline);border-radius:999px;padding:5px 11px;color:var(--text-hi);font:700 12px var(--font-body);cursor:pointer}
+.boss-hit i{font-style:normal;font-size:11px;font-weight:800;color:#ff8f86}
+.boss-hit:hover:not(:disabled){border-color:var(--crimson)}
+.boss-hit:active:not(:disabled){transform:scale(.96)}
+.boss-hit:disabled{opacity:.4;cursor:default}
+@media(prefers-reduced-motion:reduce){.boss-bar.hit,.boss-bar.hit .boss-fill{animation:none}}
+</style>
+<script>
+/* ===== MISIONES JEFE ===== */
+(function(){
+const NOTE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
+const bossMusicOn=()=>bgMusicCurrentCat==='jefes' && !!bgMusicEl && !bgMusicEl.paused;
+const pct=m=>{ const mx=m.bossHp||0; return mx? Math.max(0,Math.min(100,Math.round((m.bossCur==null?mx:m.bossCur)/mx*100))) : 0; };
+
+/* --- Dibujo en la tarjeta --- */
+const _mc3=missionCardHtml;
+missionCardHtml=function(m){
+  const h=_mc3.apply(this,arguments);
+  if(m.type!=='jefe') return h;
+  const hasHp=m.bossHp>0;
+  if(!hasHp && !m.sonarJefe) return h;
+  if(hasHp){ if(m.bossCur==null || (!m.completed && m.bossCur<=0)) m.bossCur=m.bossHp; }
+  const cur=hasHp?m.bossCur:0, dead=hasHp&&(m.completed||cur<=0);
+  const p=hasHp?(m.completed?0:pct(m)):0;
+  const dis=(!hasHp||m.completed)?'disabled':'';
+  const bar=hasHp?`<div class="boss-bar ${dead?'dead':''}"><div class="boss-ghost" style="width:${p}%"></div><div class="boss-fill" style="width:${p}%"></div><span class="boss-txt">${m.completed?0:cur} / ${m.bossHp}</span></div>`:'';
+  const atk=hasHp?`<div class="boss-atk">${state.players.map(pl=>`<button class="boss-hit" ${dis} onclick="event.stopPropagation();bossAttack('${m.id}','${pl.id}')" title="Atacar con ${esc(pl.name)}"><b>${esc(pl.name)}</b><i>-${totalDamage(pl.id)}</i></button>`).join('')}</div>`:'';
+  const mus=m.sonarJefe?`<button class="boss-music ${bossMusicOn()?'on':''}" onclick="event.stopPropagation();bossMusicToggle()" aria-label="Música del jefe" title="Música del jefe">${NOTE}</button>`:'';
+  const wrap=`<div class="boss-wrap" data-id="${m.id}">${bar}<div class="boss-row">${mus}${atk}</div></div>`;
+  return h.replace(/<\/div>\s*<button class="mis-box/,m0=>wrap+m0);
+};
+
+/* --- Ataque: el daño sale de las estadísticas del jugador, no se puede cambiar --- */
+const dying={};
+window.bossAttack=function(id,pid){
+  const m=state.missions.find(x=>x.id===id);
+  if(!m||m.type!=='jefe'||!(m.bossHp>0)||m.completed||dying[id]) return;
+  if(m.bossCur==null) m.bossCur=m.bossHp;
+  if(m.bossCur<=0) return;
+  const dmg=totalDamage(pid);
+  m.bossCur=Math.max(0,m.bossCur-dmg);
+  save();
+  const p=pct(m), dead=m.bossCur<=0;
+  document.querySelectorAll('.boss-wrap[data-id="'+id+'"]').forEach(w=>{
+    const bar=w.querySelector('.boss-bar'); if(!bar) return;
+    bar.classList.remove('hit'); void bar.offsetWidth; bar.classList.add('hit');
+    bar.querySelector('.boss-fill').style.width=p+'%';
+    bar.querySelector('.boss-ghost').style.width=p+'%';
+    bar.querySelector('.boss-txt').textContent=m.bossCur+' / '+m.bossHp;
+    if(dead) w.querySelectorAll('.boss-hit').forEach(b=>b.disabled=true);
+    showFloatGain('-'+dmg, bar);
+  });
+  if(dead){
+    dying[id]=true;
+    bossFadeMusic();
+    setTimeout(()=>{ delete dying[id]; const x=state.missions.find(y=>y.id===id); if(x&&!x.completed) toggleMissionComplete(id); },1200);
+  }
+};
+
+/* --- Música: el icono la enciende (con fundido) y otra vez la apaga --- */
+function bossFadeMusic(ms){
+  if(bgMusicCurrentCat==='jefes' && bgMusicEl){ stopBgMusic(ms||3500); bgMusicCurrentCat=null; }
+  document.querySelectorAll('.boss-music').forEach(b=>b.classList.remove('on'));
+}
+window.bossMusicToggle=function(){
+  if(bossMusicOn()){ bossFadeMusic(2200); return; }
+  if(!getSelectedTracks('jefes').length){ toast('No hay música de Jefes elegida en la configuración de audio',true); return; }
+  playBgMusicCategory('jefes',{crossfadeMs:2500});
+  document.querySelectorAll('.boss-music').forEach(b=>b.classList.add('on'));
+};
+/* completar un jefe a mano también baja la música */
+const _tmc=toggleMissionComplete;
+toggleMissionComplete=function(id){
+  const m=state.missions.find(x=>x.id===id), was=m&&m.completed;
+  const r=_tmc.apply(this,arguments);
+  if(m&&m.type==='jefe'&&!was&&m.completed) bossFadeMusic();
+  return r;
+};
+
+/* --- Crear / editar: vida del jefe --- */
+const bossField=(hp,edit)=>`<div id="m-bosshp-wrap" class="field hidden"><label>Vida del jefe (puntos)</label><input type="number" min="0" id="m-bosshp" value="${hp||0}" placeholder="Ej. 200">
+  <div style="font-size:12px;color:var(--text-low);margin-top:4px;">0 = sin barra de vida. El daño de cada jugador sale de sus estadísticas.</div>
+  ${edit?`<div class="checkrow" style="margin-top:8px;"><div class="toggle" id="m-bossreset-toggle" onclick="this.classList.toggle('on')"><div class="dot"></div></div> Restaurar la vida al guardar</div>`:''}</div>`;
+function setupBossFields(m){
+  const w=document.getElementById('m-jefe-sound-wrap'), sel=document.getElementById('m-type'); if(!w||!sel) return;
+  w.insertAdjacentHTML('beforebegin',bossField(m&&m.bossHp,!!m));
+  w.childNodes.forEach(n=>{ if(n.nodeType===3&&n.textContent.trim()) n.textContent=' Botón de música del jefe (suena al presionarlo)'; });
+  const bw=document.getElementById('m-bosshp-wrap');
+  const sync=()=>bw.classList.toggle('hidden',sel.value!=='jefe');
+  sel.addEventListener('change',sync); sync();
+}
+const _ocm3=openCreateMissionModal;
+openCreateMissionModal=function(){ _ocm3.apply(this,arguments); setupBossFields(null); };
+const _oem3=openEditMissionModal;
+openEditMissionModal=function(id){ _oem3.apply(this,arguments); const m=state.missions.find(x=>x.id===id); if(m) setupBossFields(m); };
+
+const _snm3=saveNewMission;
+saveNewMission=function(){
+  const f=document.getElementById('m-bosshp'), hp=Math.max(0,parseInt(f&&f.value)||0);
+  const n=state.missions.length;
+  _snm3.apply(this,arguments);
+  if(state.missions.length>n){ const m=state.missions[state.missions.length-1]; if(m.type==='jefe'&&hp>0){ m.bossHp=hp; m.bossCur=hp; save(); renderMisiones(); } }
+};
+const _sem3=saveEditedMission;
+saveEditedMission=function(){
+  const m=state.missions.find(x=>x.id===window._editMissionId), nm=document.getElementById('m-name');
+  const f=document.getElementById('m-bosshp'), hp=Math.max(0,parseInt(f&&f.value)||0);
+  const rs=document.getElementById('m-bossreset-toggle'), reset=!!(rs&&rs.classList.contains('on'));
+  const ok=!!(m&&nm&&nm.value.trim());
+  _sem3.apply(this,arguments);
+  if(!ok) return;
+  if(m.type==='jefe'){
+    if(hp>0){ if(m.bossHp!==hp||reset||m.bossCur==null) m.bossCur=hp; m.bossHp=hp; }
+    else { m.bossHp=0; m.bossCur=0; }
+    save(); renderMisiones();
+  }
+};
+})();
+</script>
+<style>
+.boss-disc{display:inline-flex;align-items:center;gap:8px}
+.boss-linked{font-size:11.5px;color:var(--text-low);letter-spacing:.3px}
+</style>
+<script>
+/* ===== MISIONES JEFE (opcional): ligadas a un jefe del Bestiario ===== */
+(function(){
+const monOf=m=>m&&m.bossMonId?state.monsters.find(x=>x.id===m.bossMonId):null;
+function syncLinked(m,reset){
+  const mon=monOf(m); if(!mon) return null;
+  const hp=monHp(mon);
+  if(m.bossHp!==hp){ m.bossCur=(m.bossCur==null||!(m.bossHp>0))?hp:Math.min(hp,m.bossCur); m.bossHp=hp; }
+  if(reset||m.bossCur==null) m.bossCur=hp;
+  return mon;
+}
+/* tarjeta: si el jefe ligado no está descubierto, solo se ve el botón "Descubrir jefe" */
+const _mc4=missionCardHtml;
+missionCardHtml=function(m){
+  const mon=m.type==='jefe'?syncLinked(m):null;
+  if(!mon) return _mc4.apply(this,arguments);
+  if(mon.discovered) return _mc4.call(this,Object.assign({},m,{sonarJefe:true}));
+  const h=_mc4.call(this,Object.assign({},m,{bossHp:0,sonarJefe:false}));
+  const wrap=`<div class="boss-wrap" data-id="${m.id}"><div class="boss-row"><button class="btn small gold boss-disc" ${m.completed?'disabled':''} onclick="event.stopPropagation();bossDiscover('${m.id}')">Descubrir jefe</button><span class="boss-linked">${esc(mon.name)} · sin descubrir</span></div></div>`;
+  return h.replace(/<\/div>\s*<button class="mis-box/,m0=>wrap+m0);
+};
+/* al atacar, la vida máxima sigue la del bestiario */
+const _ba=bossAttack;
+bossAttack=window.bossAttack=function(id,pid){ const m=state.missions.find(x=>x.id===id); if(m){ const mon=syncLinked(m); if(mon&&!mon.discovered) return; } return _ba.apply(this,arguments); };
+/* descubrir: animación del bestiario + empieza la música */
+window.bossDiscover=function(id){
+  const m=state.missions.find(x=>x.id===id), mon=monOf(m); if(!m||!mon||mon.discovered) return;
+  discoverMonster(mon.id);
+  setTimeout(()=>{
+    if(getSelectedTracks('jefes').length) playBgMusicCategory('jefes',{crossfadeMs:2500});
+    renderMisiones();
+  },700);
+};
+/* crear / editar: elegir jefe del bestiario (opcional) */
+function linkField(sel){
+  const bosses=state.monsters.filter(x=>x.kind==='jefe');
+  return `<div id="m-bossmon-wrap" class="field hidden"><label>Jefe del Bestiario (opcional)</label><select id="m-bossmon"><option value="">— Ninguno: usar vida manual —</option>${bosses.map(b=>`<option value="${b.id}" ${b.id===sel?'selected':''}>${esc(b.name)} · vida ${monHp(b)}${b.discovered?'':' · sin descubrir'}</option>`).join('')}</select>
+  <div style="font-size:12px;color:var(--text-low);margin-top:4px;">Si eliges uno, la barra usa su vida y aparece un botón para descubrirlo (suena su música al descubrirlo).</div></div>`;
+}
+function setupLink(m){
+  const bw=document.getElementById('m-bosshp-wrap'), sel=document.getElementById('m-type'); if(!bw||!sel) return;
+  bw.insertAdjacentHTML('beforebegin',linkField(m&&m.bossMonId));
+  const lw=document.getElementById('m-bossmon-wrap'), ms=document.getElementById('m-bossmon');
+  const sync=()=>{ const j=sel.value==='jefe'; lw.classList.toggle('hidden',!j); if(ms.value) bw.classList.add('hidden'); else bw.classList.toggle('hidden',!j); };
+  sel.addEventListener('change',sync); ms.addEventListener('change',sync); sync();
+}
+const _ocm4=openCreateMissionModal;
+openCreateMissionModal=function(){ _ocm4.apply(this,arguments); setupLink(null); };
+const _oem4=openEditMissionModal;
+openEditMissionModal=function(id){ _oem4.apply(this,arguments); const m=state.missions.find(x=>x.id===id); if(m) setupLink(m); };
+const _snm4=saveNewMission;
+saveNewMission=function(){
+  const s=document.getElementById('m-bossmon'), v=s?s.value:'';
+  const n=state.missions.length;
+  _snm4.apply(this,arguments);
+  if(state.missions.length>n){ const m=state.missions[state.missions.length-1]; if(m.type==='jefe'&&v){ m.bossMonId=v; syncLinked(m,true); save(); renderMisiones(); } }
+};
+const _sem4=saveEditedMission;
+saveEditedMission=function(){
+  const m=state.missions.find(x=>x.id===window._editMissionId), nm=document.getElementById('m-name');
+  const s=document.getElementById('m-bossmon'), v=s?s.value:null;
+  const rs=document.getElementById('m-bossreset-toggle'), reset=!!(rs&&rs.classList.contains('on'));
+  const ok=!!(m&&nm&&nm.value.trim());
+  _sem4.apply(this,arguments);
+  if(!ok||v===null) return;
+  if(m.type==='jefe'&&v){ m.bossMonId=v; syncLinked(m,reset); save(); renderMisiones(); }
+  else if(m.bossMonId){ delete m.bossMonId; save(); renderMisiones(); }
+};
+})();
+</script>
 </body>
 </html>
