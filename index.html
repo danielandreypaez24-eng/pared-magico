@@ -12781,7 +12781,7 @@ window.discoverMission=function(id){
   save(); closeModal();
   if(blocked){ renderMisiones(); toast('Descubierta: '+m.displayNumber+' · '+m.name+' (aparecerá al descubrir su misión de origen)'); return; }
   misFilter='all';
-  if(m.mainId) _misMainSel=m.mainId; else _misMainSel=null;
+  if(m.mainId) _misMainSel=m.mainId;
   window._misRevealId=id; misAnimNext=false;
   renderMisiones();
   toast('Misión descubierta: '+m.displayNumber+' · '+m.name);
@@ -13133,5 +13133,96 @@ saveEditedMission=function(){
 };
 })();
 </script>
+<style>
+/* ===== Misión principal: se amplía en el mismo lugar, sin cambiar de pantalla ===== */
+.mp-card.open{animation:none;cursor:default;border-color:var(--gold)}
+.mp-card.open .mp-ribbon,.mp-card.open .mp-row{cursor:pointer}
+.mp-exp{margin-top:12px;padding-top:12px;border-top:1px dashed var(--hairline);cursor:default;animation:mpExp .3s ease both}
+@keyframes mpExp{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.mp-exp .mt-act{margin-left:10px}
+.mp-exp .mt-add{margin-left:0}
+.mp-exp .mt-kids{margin-left:10px;padding-left:10px}
+.mp-exp .mp-sec{margin-top:14px}
+.mp-exp-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+@media(min-width:1050px){
+  #sec-misiones.active:has(.mp-band){grid-template-columns:minmax(0,700px) 410px;}
+  #sec-misiones.active:has(.mp-band) .mp-card{animation:none}
+}
+@media(prefers-reduced-motion:reduce){.mp-exp{animation:none}}
+</style>
+<script>
+(function(){
+misMainSelected=function(){ return false; };   // nunca se cambia a una pantalla aparte
+function expandHtml(m){
+  const tree=misTreeHtml(m.id,null)
+    .replace(/class="mt-add"/g,'title="Añadir dentro de esta misión" class="mt-add"')
+    .replace(/class="mt-eye /g,'title="Seguir esta misión" class="mt-eye ');
+  return `${tree||'<div class="mp-empty">Todavía no hay misiones aquí.</div>'}
+    <div class="mp-exp-acts">
+      <button class="btn small gold" onclick="misCreateInMain()">+ Misión</button>
+      <button class="mp-follow ${misTrackedMain(m.id)?'on':''}" onclick="misTrackMain('${m.id}')">${MIS_EYE}<span>${misTrackedMain(m.id)?'Siguiendo':'Seguir principal'}</span></button>
+      ${state.adminUnlocked?`<button class="btn small" onclick="openEditMissionModal('${m.id}')">Editar</button><button class="btn small danger" onclick="deleteMission('${m.id}')">Eliminar</button>`:''}
+    </div>
+    <div class="mp-desc mp-exp-desc">${esc(m.desc)||'Sin descripción.'}</div>
+    <button class="mp-rw-btn" onclick="misRwToggle(this)" aria-expanded="${window._misRwOpen?'true':'false'}">Recompensas ${MIS_CHEV}</button>
+    <div class="mp-rw ${window._misRwOpen?'open':''}"><div class="mp-rw-in">${misRewardsHtml(m)}</div></div>
+    ${misInfoHtml(m)}`;
+}
+const _mmc5=misMainCardHtml;
+misMainCardHtml=function(m){
+  let h=_mmc5.apply(this,arguments);
+  if(_misMainSel!==m.id) return h;
+  h=h.replace('<div class="mp-card ','<div class="mp-card open ').replace('toca para abrir','toca para cerrar');
+  return h.replace(/<\/div>\s*$/,'<div class="mp-exp" onclick="event.stopPropagation()">'+expandHtml(m)+'</div></div>');
+};
+misOpenMain=function(id){
+  _misMainSel=(_misMainSel===id)?null:id; misAnimNext=false;
+  renderMisiones();
+  if(_misMainSel){ const c=document.querySelector('.mp-card.open'); if(c) c.scrollIntoView({block:'nearest',behavior:'smooth'}); }
+};
+misCloseMain=function(){ _misMainSel=null; misAnimNext=false; renderMisiones(); };
+/* el panel conserva su scroll al redibujar */
+const _rm5=renderMisiones;
+renderMisiones=function(){
+  const b=document.querySelector('#sec-misiones .mp-band'), t=b?b.scrollTop:0;
+  const r=_rm5.apply(this,arguments);
+  const nb=document.querySelector('#sec-misiones .mp-band'); if(nb&&t) nb.scrollTop=t;
+  return r;
+};
+})();
+</script>
+<style>
+/* ===== Principal desplegada: misiones compactas y panel más ancho ===== */
+.mp-exp{margin-top:10px;padding-top:8px}
+.mp-exp .mt-node{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px}
+.mp-exp .mt-node>.mt-kids{grid-column:1/-1}
+.mp-exp .mt-act{margin:0;gap:4px;flex-wrap:nowrap}
+.mp-exp .mt-eye{width:24px;height:24px;padding:0;justify-content:center}
+.mp-exp .mt-eye span{display:none}
+.mp-exp .mt-eye.on{width:auto;padding:0 9px 0 7px}
+.mp-exp .mt-eye.on span{display:inline}
+.mp-exp .mt-add{font-size:0;width:24px;height:24px;border:1px solid var(--hairline);border-radius:50%;padding:0;margin:0;opacity:.55}
+.mp-exp .mt-add::before{content:'+';font:600 15px/22px var(--font-body);display:block;text-align:center}
+.mp-exp .mt-add:hover{opacity:1;border-color:var(--gold-dim)}
+.mp-exp .mt-kids{margin-left:8px;padding-left:8px}
+.mp-exp .mt-kids>.mt-list>.mt-node::before{left:-8px;top:50%;width:7px}
+.mp-exp .mis{padding:3px 0!important}
+.mp-exp .mis-name{font-size:16px!important}
+.mp-exp .mis-tag{font-size:12px!important}
+.mp-exp .mis-num,.mp-exp .mis.sub .mis-num{font-size:12.5px!important}
+.mp-exp .mt-card .mis{grid-template-columns:34px 1fr auto!important}
+.mp-exp-acts{margin-top:10px;padding-top:8px;border-top:1px dashed var(--hairline);align-items:center}
+.mp-exp-acts .mp-follow{margin:0;padding:4px 11px 4px 8px;font-size:11.5px}
+.mp-exp-desc{margin-top:12px;font-size:12.5px;line-height:1.5;color:var(--text-mid)}
+@media(min-width:1200px){
+  #sec-misiones.active:has(.mp-band){grid-template-columns:minmax(0,620px) 500px}
+  #sec-misiones.active:has(.mp-band) > .mp-band{max-height:calc(100dvh - 100px)}
+}
+@media(min-width:1050px) and (max-width:1199px){
+  #sec-misiones.active:has(.mp-band){display:block}
+  #sec-misiones.active:has(.mp-band) > .mp-band{position:static;max-height:none;overflow:visible;margin:4px 0 22px}
+  #sec-misiones.active:has(.mp-band) > .mp-band::before{display:none}
+}
+</style>
 </body>
 </html>
