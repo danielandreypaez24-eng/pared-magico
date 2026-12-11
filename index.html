@@ -3673,19 +3673,21 @@ function nextMissionNumber(){
   return normals.length? Math.max(...normals)+1 : 1;
 }
 let misFilter = 'all';
+let _misMainSel = null;   // misión principal abierta (null = lista normal)
 let misAnimNext = true, _misIdx = 0;
 function setMisFilter(f){ misFilter = f; misAnimNext = true; renderMisiones(); }
 const MIS_CHECK = '<svg class="mis-tick" viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.6l2.7 2.7L11 4.6"/></svg>';
 const MIS_CHEV = '<svg class="mis-chev" viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.5L7 9l3.5-3.5"/></svg>';
 function renderMisiones(){
   const el = document.getElementById('sec-misiones');
+  if(misMainSelected()) return misRenderMainView(el);
   const anim = misAnimNext; misAnimNext = false; _misIdx = 0;
   state.missions.forEach(m=>{ if(m.rewardClaimed===undefined) m.rewardClaimed = !!m.completed; });
   const total = state.missions.length;
   const done = state.missions.filter(m=>m.completed).length;
   const pct = total ? Math.round(done/total*100) : 0;
   const byEp = {};
-  state.missions.forEach(m=>{ (byEp[m.episode]=byEp[m.episode]||[]).push(m); });
+  state.missions.forEach(m=>{ if(m.mainId||m.numType==='principal') return; (byEp[m.episode]=byEp[m.episode]||[]).push(m); });
   const epNums = Object.keys(byEp).map(Number).sort((a,b)=>a-b);
   const pass = m => misFilter==='all' || (misFilter==='done' ? m.completed : !m.completed && !m.failed);
   const filtros = [['all','Todas'],['pending','Pendientes'],['done','Completadas']];
@@ -3711,7 +3713,7 @@ function renderMisiones(){
     </div>
     <div class="mis-progress"><div style="width:${pct}%"></div></div>
     <div class="mis-filters">${filtros.map(([k,l])=>`<button class="${misFilter===k?'on':''}" onclick="setMisFilter('${k}')">${l}</button>`).join('')}</div>
-    <div id="missions-list" class="${anim?'mis-enter':''}">${body}</div>
+    ${misMainBandHtml(pass)}<div id="missions-list" class="${anim?'mis-enter':''}">${body}</div>
   `;
 }
 function missionDetailHtml(m){
@@ -3822,11 +3824,12 @@ function toggleMissionComplete(id){
   save(); updateCurrencyBar(); renderMisiones();
 }
 function openCreateMissionModal(){
+  window._newMainId=null; window._newBranchOf=null;
   openModal(`
     <h3 class="modal-title">Crear Misión</h3>
     <div class="row">
       <div class="field"><label>Tipo de Numeración</label><select id="m-numtype">
-        <option value="normal">Normal</option><option value="submision">Submisión</option>
+        <option value="normal">Normal</option><option value="submision">Submisión</option><option value="principal">Misión principal</option>
       </select></div>
       <div class="field"><label>Número</label><input type="text" id="m-numpreview" value="${nextMissionNumber()}" disabled></div>
     </div>
@@ -3877,7 +3880,7 @@ function parentMissionOf(num){ return state.missions.find(m=>m.numType==='normal
 function updateSubmissionPreview(){
   const prev = document.getElementById('m-numpreview'); const hint = document.getElementById('m-parent-hint');
   if(!prev) return;
-  if(document.getElementById('m-numtype').value!=='submision'){ prev.value = nextMissionNumber(); if(hint) hint.style.display='none'; return; }
+  if(document.getElementById('m-numtype').value!=='submision'){ prev.value = (document.getElementById('m-numtype').value==='principal') ? nextMainNumber() : nextMissionNumber(); if(hint) hint.style.display='none'; return; }
   const sel = document.getElementById('m-parent'); if(!sel || !sel.value){ prev.value=''; return; }
   const parent = sel.value;
   prev.value = parent+'.'+(state.missions.filter(m=>m.numType==='submision' && m.parent==parent).length+1);
@@ -3941,9 +3944,12 @@ function getPowerImgTag(id){ const p = state.powers.find(x=>x.id===id); return (
 function saveNewMission(){
   const name = document.getElementById('m-name').value.trim();
   if(!name){ toast('Ingresa un nombre para la misión', true); return; }
-  const numType = document.getElementById('m-numtype').value;
+  const _br = window._newMainId ? ((document.getElementById('m-branch')||{}).value||null) : null;
+  const numType = window._newMainId ? 'rama' : document.getElementById('m-numtype').value;
   let displayNumber, number, targetEpisode = state.episode.number;
-  if(numType==='submision'){
+  if(numType==='rama'){ const nn=misNextBranchNumber(window._newMainId,_br); displayNumber=nn.display; number=nn.num; }
+  else if(numType==='principal'){ number=nextMainNumber(); displayNumber=String(number); }
+  else if(numType==='submision'){
     const parent = document.getElementById('m-parent').value;
     const siblings = state.missions.filter(m=>m.numType==='submision' && m.parent==parent);
     const sub = siblings.length+1;
@@ -3968,8 +3974,10 @@ function saveNewMission(){
     daily: window._newMissionDaily,
     sonarJefe: window._newMissionJefeSound,
     completed:false, episode: targetEpisode, order: state.missions.length, _open:false,
+    mainId: numType==='rama'?window._newMainId:null, branchOf: numType==='rama'?_br:null,
   };
   state.missions.push(mission);
+  window._newMainId=null; window._newBranchOf=null;
   save(); closeModal(); renderMisiones();
   checkNewContentBadges();
   toast(targetEpisode!==state.episode.number ? 'Submisión '+displayNumber+' agregada al Episodio '+targetEpisode : 'Misión creada');
@@ -7601,7 +7609,8 @@ function deleteMission(id){
 function confirmDeleteMission(id){
   const m=state.missions.find(x=>x.id===id); if(!m){ closeModal(); return; }
   if(m.completed){ state.progress.totalMisiones=Math.max(0,state.progress.totalMisiones-1); if(m.type==='importante') state.progress.totalMisionesImportantes=Math.max(0,state.progress.totalMisionesImportantes-1); }
-  state.missions=state.missions.filter(x=>x.id!==id);
+  misCascadeDelete(id);
+  if(_misMainSel===id) _misMainSel=null;
   save(); closeModal(); renderMisiones(); toast('Misión eliminada');
 }
 
@@ -12014,5 +12023,663 @@ const rm=renderMapa; renderMapa=function(){
   document.addEventListener('contextmenu',e=>{ if(ST(e)&&!(e.target.closest&&e.target.closest('input,textarea'))) e.preventDefault(); },true);
 })();
 </script>
+<style>
+/* ===== PELEAS rediseñadas ===== */
+.dbar{position:relative;height:24px;border-radius:12px;background:var(--ink-3);border:1px solid var(--hairline);overflow:hidden;touch-action:none;cursor:ew-resize;-webkit-user-select:none;user-select:none;margin-top:4px}
+.dbar i{display:block;height:100%;background:linear-gradient(90deg,#7a2c2c,#e0594a);border-radius:12px 0 0 12px;pointer-events:none}
+.dbar.mp i{background:linear-gradient(90deg,#2c4f7a,#5aa8c9)}
+.dbar span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none;font-variant-numeric:tabular-nums}
+.dbar.lock{cursor:default;opacity:.6}
+.fx-wrap{display:flex;flex-direction:column;gap:14px;padding-bottom:40px}
+.fx-h{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold)}
+.fx-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:760px){.fx-grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
+.fx-card{background:var(--ink-2);border:1px solid var(--hairline);border-radius:var(--radius-m);padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.fx-card.sel{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset,0 0 14px rgba(219,159,117,.25)}
+.fx-card.dead{opacity:.45;filter:grayscale(1)}
+.fx-card.down{opacity:.65}
+.fx-head{display:flex;align-items:center;gap:10px;cursor:pointer;min-width:0}
+.fx-art{width:54px;height:54px;flex:none;border-radius:12px;background:var(--ink-1);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--text-low);font-size:22px;font-weight:700}
+.fx-art.sm{width:40px;height:40px;border-radius:10px}
+.fx-art img{width:100%;height:100%;object-fit:contain}
+.fx-art .sp-fallback svg{width:60%;height:60%}
+.fx-nm{min-width:0;flex:1}
+.fx-nm b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-hi)}
+.fx-nm span{display:block;font-size:11.5px;color:var(--text-low);margin-top:2px}
+.fx-panel{background:var(--ink-2);border:1px solid var(--hairline);border-radius:var(--radius-m);padding:14px;display:flex;flex-direction:column;gap:10px}
+.fx-turn{font-size:15px;color:var(--text-mid)}
+.fx-turn b{color:var(--gold-bright)}
+.fx-row{display:flex;align-items:center;gap:10px}
+.fx-row label{font-size:12.5px;color:var(--text-low)}
+.fx-row input{width:90px;text-align:center;background:var(--ink-1);border:1px solid var(--hairline);color:var(--text-hi);border-radius:var(--radius-s);padding:9px 6px;font:600 15px var(--font-body)}
+.fx-row .btn{flex:1}
+.fx-hint{font-size:12px;color:var(--text-low);line-height:1.45}
+.fx-sub{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--text-low);margin-top:4px}
+.fx-pw{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+</style>
+<script>
+/* ===== PELEAS rediseñadas: monstruo + jugador, daño por defecto, poderes y barras arrastrables ===== */
+function pwStats(p){ const lv=p.level||0, d=lv>=1&&p.levels&&p.levels[lv-1]; return d?{dmg:d.damage||0,mp:d.cost||0}:{dmg:p.damage||0,mp:p.cost||0}; }
+
+/* --- Barras que se suben y bajan arrastrando --- */
+function dbarHtml(kind,key,cur,max,extra){
+  const pct=max>0?Math.round(cur/max*100):0;
+  return '<div class="dbar '+(kind==='mp'?'mp':'hp')+' '+(extra||'')+'" data-k="'+kind+'" data-key="'+key+'"><i style="width:'+pct+'%"></i><span>'+cur+' / '+max+'</span></div>';
+}
+function dbarInfo(el){
+  const k=el.dataset.k, key=el.dataset.key;
+  if(k==='mon'){ const F=state.fight, x=F&&F.mons.find(q=>q.uid===key); return x?{cur:x.hp,max:x.max,lock:x.dead}:null; }
+  if(k==='hp'||k==='mp'){ const v=vitalsOf(key); return {cur:v[k],max:v.max[k]}; }
+  return null;
+}
+function dbarPaint(el,cur,max,lock){
+  el.querySelector('i').style.width=(max>0?Math.round(cur/max*100):0)+'%';
+  el.querySelector('span').textContent=cur+' / '+max;
+  el.classList.toggle('lock',!!lock);
+}
+function dbarRefresh(){ document.querySelectorAll('.dbar').forEach(el=>{ const i=dbarInfo(el); if(i) dbarPaint(el,i.cur,i.max,i.lock); }); }
+function dbarMove(el,e){
+  const i=dbarInfo(el); if(!i) return;
+  const r=el.getBoundingClientRect(), t=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+  el._val=Math.round(t*i.max); dbarPaint(el,el._val,i.max,false);
+}
+function dbarCommit(el){
+  const v=el._val; el._val=undefined; if(v==null) return;
+  const k=el.dataset.k, key=el.dataset.key;
+  if(k==='mon'){
+    const F=state.fight, x=F&&F.mons.find(q=>q.uid===key); if(!x||x.dead) return;
+    if(v<=0){ x.hp=0; x.dead=true; F.kills[x.mid]=(F.kills[x.mid]||0)+1; save(); renderPeleas(); fightKill(x); }
+    else { x.hp=v; save(); }
+  } else if(k==='hp'||k==='mp'){
+    vitalsOf(key); state.vitals[key][k]=v; save();
+  }
+}
+document.addEventListener('pointerdown',e=>{
+  const el=e.target.closest&&e.target.closest('.dbar'); if(!el||el.classList.contains('lock')) return;
+  e.preventDefault(); e.stopPropagation();
+  try{ el.setPointerCapture(e.pointerId); }catch(_){}
+  const mv=ev=>dbarMove(el,ev);
+  const up=()=>{ el.removeEventListener('pointermove',mv); el.removeEventListener('pointerup',up); el.removeEventListener('pointercancel',up); dbarCommit(el); };
+  el.addEventListener('pointermove',mv); el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up);
+  dbarMove(el,e);
+},true);
+
+/* --- Un solo maná: el de la ficha (el espíritu y las peleas gastan del mismo) --- */
+mpCur=function(pid){ return vitalsOf(pid).mp; };
+spRest=function(pid){ const v=vitalsOf(pid); state.vitals[pid].mp=v.max.mp; save(); toast('MP restaurado'); renderEspiritus(); };
+spUse=function(pid,powerId){
+  const s=spOf(pid), p=sp().powers.find(x=>x.id===powerId); if(!s||!p) return;
+  if(!spIsUnlocked(s,p)){ toast('Poder bloqueado',true); return; }
+  const t=spTier(p,spPlv(s,p)), v=vitalsOf(pid);
+  if(v.mp<t.mp){ toast('MP insuficiente: necesitas '+t.mp+' y tienes '+v.mp,true); return; }
+  state.vitals[pid].mp=v.mp-t.mp; _spPulse=p.id; save();
+  toast(p.name+(t.dmg?' · Daño '+t.dmg:'')+' · -'+t.mp+' MP');
+  renderEspiritus();
+};
+
+/* --- Ficha del personaje: barras de vida y maná arrastrables (sin botones ±5) --- */
+{ const _ocs=openCharacterSheet;
+  openCharacterSheet=function(pid){
+    _ocs.apply(this,arguments);
+    const box=document.getElementById('modal-box'); if(!box) return;
+    box.querySelectorAll('.vit-strip').forEach(st=>{
+      const k=st.classList.contains('mp')?'mp':'hp', v=vitalsOf(pid), comp=st.previousElementSibling, lab=comp&&comp.previousElementSibling;
+      if(lab&&lab.classList.contains('bar-label')&&lab.lastElementChild) lab.lastElementChild.innerHTML='máx. '+v.max[k]+' '+k.toUpperCase();
+      if(comp&&(comp.classList.contains('hp-bar')||comp.classList.contains('mp-bar'))) comp.remove();
+      st.outerHTML=dbarHtml(k,pid,v[k],v.max[k]);
+    });
+  };
+}
+
+/* --- Pantalla de pelea --- */
+function fxNorm(F){
+  if(!F.sel||!F.pl.includes(F.sel)) F.sel=(F.cur&&F.pl.includes(F.cur))?F.cur:F.pl[0];
+  fightPickTarget();
+}
+function fxPowers(pid){
+  const out=[];
+  (state.pinnedPowers[pid]||[]).forEach(id=>{
+    const p=id&&state.powers.find(x=>x.id===id);
+    if(p&&p.unlocked){ const s=pwStats(p); out.push({kind:'g',id:p.id,name:p.name,img:p.img,dmg:s.dmg,mp:s.mp,tag:'Grimorio'}); }
+  });
+  const s=spOf(pid);
+  if(s) (s.eq||[]).forEach(id=>{
+    const p=id&&sp().powers.find(x=>x.id===id);
+    if(p&&spIsUnlocked(s,p)){ const t=spTier(p,spPlv(s,p)); out.push({kind:'s',id:p.id,name:p.name,pw:p,el:s.el,dmg:t.dmg,mp:t.mp,tag:'Espíritu · '+spElOf(s.el).name}); }
+  });
+  return out;
+}
+function renderFight(el){
+  const F=state.fight; fxNorm(F);
+  const over=!F.mons.some(x=>!x.dead);
+  const tgt=F.mons.find(x=>x.uid===F.target&&!x.dead)||null;
+  const selP=state.players.find(p=>p.id===F.sel)||{name:'?'};
+  const dmgDef=totalDamage(F.sel), dmgVal=(F.dmgVal!=null)?F.dmgVal:dmgDef;
+  const mons=F.mons.map(x=>{
+    const m=state.monsters.find(q=>q.id===x.mid)||{};
+    return `<div class="fx-card ${x.dead?'dead':''} ${(F.target===x.uid&&!x.dead)?'sel':''}">
+      <div class="fx-head" onclick="fightTarget('${x.uid}')"><div class="fx-art">${bsArt(m,false)}</div>
+      <div class="fx-nm"><b>${esc(x.name)}</b><span>Daño ${x.dmg}${x.dead?' · Derrotado':''}</span></div></div>
+      ${dbarHtml('mon',x.uid,x.hp,x.max,x.dead?'lock':'')}</div>`;
+  }).join('');
+  const players=F.pl.map(id=>{
+    const p=state.players.find(q=>q.id===id)||{name:'?'}, v=vitalsOf(id), px=pxpOf(id);
+    const av=p.img&&imgSrc(p.img);
+    return `<div class="fx-card ${id===F.sel?'sel':''} ${v.hp<=0?'down':''}">
+      <div class="fx-head" onclick="fightSel('${id}')"><div class="fx-art" style="${av?'background:url('+av+') center/cover':''}">${av?'':esc((p.name||'?').charAt(0))}</div>
+      <div class="fx-nm"><b>${esc(p.name)}</b><span>Nv ${px.level} · Daño ${totalDamage(id)}${v.hp<=0?' · Caído':''}</span></div></div>
+      ${dbarHtml('hp',id,v.hp,v.max.hp)}${dbarHtml('mp',id,v.mp,v.max.mp)}</div>`;
+  }).join('');
+  let panels='';
+  if(over){
+    const rows=Object.keys(F.kills).map(id=>{ const m=state.monsters.find(q=>q.id===id); return '<p>'+esc(m?m.name:'?')+' × '+F.kills[id]+'</p>'; }).join('');
+    panels=`<div class="pl-win"><h3>¡Victoria!</h3><p>Todos los monstruos fueron derrotados.</p>${rows}<button class="btn gold" onclick="fightEnd()">Terminar pelea</button></div>`;
+  } else {
+    const pws=fxPowers(F.sel), mpNow=vitalsOf(F.sel).mp;
+    const pwHtml=pws.length?pws.map(w=>{
+      const ok=!!tgt&&mpNow>=w.mp;
+      const art=w.kind==='g'?(w.img?'<img src="'+imgSrc(w.img)+'" alt="">':'—'):spPowerArt(w.pw,w.el);
+      return `<div class="fx-pw"><div class="fx-art sm">${art}</div><div class="fx-nm"><b>${esc(w.name)}</b><span>${esc(w.tag)} · Daño ${w.dmg} · MP ${w.mp}</span></div>
+        <button class="btn small gold" ${ok?'':'disabled'} onclick="fightUsePower('${w.kind}','${w.id}')">Usar</button></div>`;
+    }).join(''):'<div class="fx-hint">Este jugador no tiene poderes equipados. Fija hasta 4 en el Grimorio y equipa hasta 3 en Espíritus.</div>';
+    const mdv=(F.mdmg&&tgt&&F.mdmg[tgt.uid]!=null)?F.mdmg[tgt.uid]:(tgt?tgt.dmg:0);
+    panels=`<div class="fx-panel">
+        <div class="fx-turn"><b>${esc(selP.name)}</b> ataca a <b>${tgt?esc(tgt.name):'—'}</b></div>
+        <div class="fx-row"><label>Daño</label><input id="f-dmg" type="number" min="0" inputmode="numeric" value="${dmgVal}" oninput="state.fight.dmgVal=Math.max(0,parseInt(this.value)||0)"><button class="btn gold" onclick="fightHit()">Atacar</button></div>
+        <div class="fx-hint">Por defecto es el daño total de sus estadísticas (${dmgDef}). Puedes cambiarlo a mano.</div>
+        <div class="fx-sub">Poderes</div>${pwHtml}
+      </div>
+      ${tgt?`<div class="fx-panel">
+        <div class="fx-turn"><b>${esc(tgt.name)}</b> ataca a <b>${esc(selP.name)}</b></div>
+        <div class="fx-row"><label>Daño</label><input id="fm-dmg" type="number" min="0" inputmode="numeric" value="${mdv}" oninput="fxSetM('${tgt.uid}',this.value)"><button class="btn" onclick="fightMonHit()">Atacar al jugador</button></div>
+        <div class="fx-hint">Le baja la vida al jugador elegido. También puedes arrastrar su barra.</div>
+      </div>`:''}
+      <button class="btn ghost" onclick="fightConfirmEnd()">Terminar pelea</button>`;
+  }
+  el.innerHTML=`<div class="fx-wrap">
+    <div class="fx-h">Monstruos · toca uno para elegirlo</div><div class="fx-grid">${mons}</div>
+    <div class="fx-h">Jugadores · toca uno para elegirlo</div><div class="fx-grid">${players}</div>
+    ${panels}</div>`;
+}
+function fxSetM(uid,v){ const F=state.fight; if(!F) return; F.mdmg=F.mdmg||{}; F.mdmg[uid]=Math.max(0,parseInt(v)||0); }
+function fightSel(id){ const F=state.fight; if(!F) return; F.sel=id; F.dmgVal=null; save(); renderPeleas(); }
+function fightTarget(uid){ const F=state.fight; if(!F) return; const x=F.mons.find(q=>q.uid===uid); if(!x||x.dead) return; F.target=uid; save(); renderPeleas(); }
+function fxDamage(x,d,msg){
+  const F=state.fight; x.hp=Math.max(0,x.hp-d); let killed=false;
+  if(x.hp<=0){ x.dead=true; killed=true; F.kills[x.mid]=(F.kills[x.mid]||0)+1; }
+  save(); renderPeleas();
+  if(killed) fightKill(x); else toast(msg+' · '+x.name+' '+x.hp+'/'+x.max);
+}
+function fightHit(){
+  const F=state.fight; if(!F) return;
+  const x=F.mons.find(q=>q.uid===F.target&&!q.dead); if(!x){ toast('Elige un monstruo vivo',true); return; }
+  const inp=document.getElementById('f-dmg'), d=Math.max(0,parseInt(inp&&inp.value)||0);
+  fxDamage(x,d,plPName(F.sel)+' hizo '+d);
+}
+function fightUsePower(kind,id){
+  const F=state.fight; if(!F) return;
+  const x=F.mons.find(q=>q.uid===F.target&&!q.dead); if(!x){ toast('Elige un monstruo vivo',true); return; }
+  const w=fxPowers(F.sel).find(q=>q.kind===kind&&q.id===id); if(!w) return;
+  const v=vitalsOf(F.sel);
+  if(v.mp<w.mp){ toast('MP insuficiente: necesita '+w.mp+' y tiene '+v.mp,true); return; }
+  state.vitals[F.sel].mp=v.mp-w.mp;
+  fxDamage(x,w.dmg,plPName(F.sel)+' usó '+w.name);
+}
+function fightMonHit(){
+  const F=state.fight; if(!F) return;
+  const x=F.mons.find(q=>q.uid===F.target&&!q.dead); if(!x) return;
+  const inp=document.getElementById('fm-dmg'), d=Math.max(0,parseInt(inp&&inp.value)||0);
+  const v=vitalsOf(F.sel); state.vitals[F.sel].hp=Math.max(0,v.hp-d);
+  save(); renderPeleas(); toast(x.name+' hizo '+d+' de daño a '+plPName(F.sel));
+}
+{ const _rp=renderPeleas; renderPeleas=function(){ const y=window.scrollY, r=_rp.apply(this,arguments); if(state.fight) window.scrollTo(0,y); return r; }; }
+
+/* ===== Curación con el tiempo en consumibles y pociones ===== */
+function regenStart(pid,hp,mp,secs){
+  const st=state; let n=0;
+  const iv=setInterval(()=>{
+    if(state!==st){ clearInterval(iv); return; }          // se cambió de partida
+    n++; const v=vitalsOf(pid);
+    if(hp) st.vitals[pid].hp=Math.min(v.max.hp,v.hp+hp);
+    if(mp) st.vitals[pid].mp=Math.min(v.max.mp,v.mp+mp);
+    dbarRefresh(); save();
+    if(n>=secs) clearInterval(iv);
+  },1000);
+  const nm=(state.players.find(p=>p.id===pid)||{}).name||'';
+  toast('Regenerando '+nm+': '+[hp?'+'+hp+' HP/s':'',mp?'+'+mp+' MP/s':''].filter(Boolean).join(' · ')+' durante '+secs+' s');
+}
+function regenLine(o){
+  const r=o&&o.regen; if(!r||(!r.hp&&!r.mp)) return '';
+  const t=[r.hp?'+'+r.hp+' HP por segundo':'',r.mp?'+'+r.mp+' MP por segundo':''].filter(Boolean).join(' · ');
+  return `<div style="text-align:center;font-weight:700;font-size:13px;color:#8fd9a8;margin-bottom:12px;">Regenera ${t} durante ${r.secs} s</div>`;
+}
+{ const _rl=restoreLine; restoreLine=function(o){ return _rl(o)+regenLine(o); }; }
+function regenFieldsHtml(){
+  return `<div class="divider-label">Curación con el tiempo (opcional)</div>
+    <div style="font-size:12px;color:var(--text-low);margin-bottom:6px;">Al usarlo, el personaje activo recupera estos puntos cada segundo durante el tiempo indicado. Ej.: 2 de vida por segundo durante 5 segundos = 10 de vida en total.</div>
+    <div class="row"><div class="field"><label>Vida por segundo</label><input type="number" min="0" id="o-rg-hp" value="0"></div>
+    <div class="field"><label>Maná por segundo</label><input type="number" min="0" id="o-rg-mp" value="0"></div>
+    <div class="field"><label>Durante (segundos)</label><input type="number" min="1" id="o-rg-s" value="5"></div></div>`;
+}
+{ const _occ=onCategoryChange;
+  onCategoryChange=function(forceCat,hostId){
+    _occ.apply(this,arguments);
+    if(hostId) return;
+    const sel=document.getElementById('o-category'); if(!sel) return;
+    const cat=(typeof forceCat==='string'&&forceCat)?forceCat:sel.value;
+    const host=document.getElementById('o-category-fields');
+    if(host&&(cat==='consumible'||cat==='pocion')) host.insertAdjacentHTML('beforeend',regenFieldsHtml());
+  };
+}
+{ const _pof=prefillObjectForm;
+  prefillObjectForm=function(o){
+    _pof.apply(this,arguments);
+    if(!o||!o.regen) return;
+    const set=(id,v)=>{ const e=document.getElementById(id); if(e) e.value=v; };
+    set('o-rg-hp',o.regen.hp||0); set('o-rg-mp',o.regen.mp||0); set('o-rg-s',o.regen.secs||5);
+  };
+}
+{ const _sno=saveNewObject;
+  saveNewObject=function(){
+    const g=id=>{ const e=document.getElementById(id); return e?Math.max(0,parseInt(e.value)||0):null; };
+    const hp=g('o-rg-hp'), mp=g('o-rg-mp'), s=g('o-rg-s'), editId=_editObjId, n0=state.globalObjects.length;
+    _sno.apply(this,arguments);
+    if(hp===null) return;
+    if(document.getElementById('modal-layer').classList.contains('show')) return;     // no se guardó (faltaba algo)
+    const o=editId?state.globalObjects.find(x=>x.id===editId):(state.globalObjects.length>n0?state.globalObjects[state.globalObjects.length-1]:null);
+    if(!o||o.stateful||!['consumible','pocion'].includes(o.category)) return;
+    if(hp>0||(mp||0)>0) o.regen={hp:hp,mp:mp||0,secs:Math.max(1,s||5)}; else delete o.regen;
+    save();
+  };
+}
+{ const _ufs=useFromSlot;
+  useFromSlot=function(i){
+    const sl=state.inventory.slots[i], o=sl&&state.globalObjects.find(x=>x.id===sl.objId);
+    const rg=(o&&!o.stateful&&['consumible','pocion'].includes(o.category))?o.regen:null;
+    _ufs.apply(this,arguments);
+    if(rg) regenStart(state.activeCharacter,rg.hp||0,rg.mp||0,rg.secs||5);
+  };
+}
+</script>
+
+<style>
+/* ===== MISIONES PRINCIPALES (parte 1) ===== */
+.mp-band{display:flex;flex-direction:column;gap:12px;margin:4px 0 22px}
+.mp-card{position:relative;overflow:hidden;cursor:pointer;background:linear-gradient(160deg,var(--ink-2),var(--ink-1));border:1px solid var(--gold-dim);border-radius:var(--radius-m);padding:14px 16px 14px;animation:mpIn .6s cubic-bezier(.2,.8,.3,1) both}
+.mp-card:active{transform:scale(.995)}
+.mp-card.done{opacity:.72}
+.mp-ribbon{position:relative;display:inline-flex;align-items:center;gap:10px;padding:5px 14px 5px 12px;border-radius:999px;background:linear-gradient(90deg,rgba(219,159,117,.20),rgba(219,159,117,.06));border:1px solid var(--gold-dim);overflow:hidden;margin-bottom:10px}
+.mp-lbl{font-size:10.5px;font-weight:800;text-transform:uppercase;color:var(--gold-bright);letter-spacing:.22em;animation:mpTrack 1.1s cubic-bezier(.2,.8,.3,1) both}
+.mp-no{font-family:var(--font-display,inherit);font-size:15px;font-weight:800;color:var(--text-hi);padding-left:10px;border-left:1px solid var(--gold-dim);line-height:1}
+.mp-ribbon::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,236,205,.55) 50%,transparent 65%);transform:translateX(-130%);animation:mpSweep 5s ease-in-out 1s infinite;pointer-events:none}
+.mp-row{display:flex;align-items:center;gap:12px}
+.mp-name{flex:1;min-width:0;font-size:18px;font-weight:700;color:var(--text-hi);line-height:1.25}
+.mp-prog{position:relative;height:3px;border-radius:3px;background:var(--ink-3);margin-top:12px;overflow:hidden}
+.mp-prog i{display:block;height:100%;background:linear-gradient(90deg,var(--gold-dim),var(--gold-bright));transform-origin:left;animation:mpGrow 1.2s cubic-bezier(.2,.8,.3,1) .2s both}
+.mp-meta{font-size:11.5px;color:var(--text-low);margin-top:8px}
+@keyframes mpIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes mpTrack{from{letter-spacing:.7em;opacity:0}to{letter-spacing:.22em;opacity:1}}
+@keyframes mpSweep{0%{transform:translateX(-130%)}35%,100%{transform:translateX(130%)}}
+@keyframes mpGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.mp-card,.mp-lbl,.mp-prog i{animation:none}.mp-ribbon::after{display:none}}
+/* vista de una misión principal */
+.mp-back{background:none;border:none;color:var(--text-low);font:600 12px var(--font-body);letter-spacing:.5px;cursor:pointer;padding:4px 0;margin-bottom:8px}
+.mp-back:hover{color:var(--gold-bright)}
+.mp-actions{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.mp-bar-l{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mp-hero{position:relative;margin:14px 0 18px;padding:16px;border:1px solid var(--gold-dim);border-radius:var(--radius-m);background:linear-gradient(160deg,var(--ink-2),var(--ink-1));overflow:hidden;animation:mpIn .5s cubic-bezier(.2,.8,.3,1) both}
+.mp-hero .mp-name{font-size:21px}
+.mp-desc{margin-top:10px;font-size:13.5px;line-height:1.55;color:var(--text-mid)}
+.mp-sec{font-size:11px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold);margin:6px 0 10px}
+.mp-empty{padding:22px 14px;text-align:center;color:var(--text-low);font-size:13.5px;border:1px dashed var(--hairline);border-radius:var(--radius-m)}
+/* ramificaciones */
+.mt-list{display:flex;flex-direction:column}
+.mt-node{position:relative}
+.mt-card{position:relative}
+.mt-card .mis{grid-template-columns:auto 1fr auto!important}
+.mt-card .mis-num{min-width:34px;white-space:nowrap}
+.mt-add{margin:2px 0 8px 44px;background:none;border:none;color:var(--text-low);font:600 11.5px var(--font-body);cursor:pointer;padding:3px 0;letter-spacing:.4px}
+.mt-add:hover{color:var(--gold-bright)}
+.mt-kids{position:relative;margin-left:18px;padding-left:16px;border-left:1px solid var(--gold-dim)}
+.mt-kids>.mt-list>.mt-node::before{content:'';position:absolute;left:-16px;top:26px;width:14px;height:1px;background:var(--gold-dim)}
+.mt-kids>.mt-list>.mt-node:last-child{}
+</style>
+<script>
+/* ===== MISIONES PRINCIPALES (parte 1): principal + ramas ===== */
+function misMainSelected(){ return !!(_misMainSel && state.missions.some(m=>m.id===_misMainSel && m.numType==='principal')); }
+function nextMainNumber(){ const n=state.missions.filter(m=>m.numType==='principal').map(m=>m.number); return n.length?Math.max(...n)+1:1; }
+function misKids(mainId,branchOf){ return state.missions.filter(m=>m.mainId===mainId && (m.branchOf||null)===(branchOf||null)).sort((a,b)=>a.order-b.order); }
+function misAllKids(mainId){ return state.missions.filter(m=>m.mainId===mainId); }
+function misNextBranchNumber(mainId,branchOf){
+  const par=state.missions.find(x=>x.id===(branchOf||mainId));
+  const used=misKids(mainId,branchOf).map(s=>parseInt(String(s.displayNumber).split('.').pop())||0);
+  const k=used.length?Math.max(...used)+1:1;
+  return {display:(par?par.displayNumber:'1')+'.'+k, num:state.missions.length};
+}
+function misCascadeDelete(id){
+  const m=state.missions.find(x=>x.id===id); if(!m) return;
+  const gone=new Set([id]); let grew=true;
+  while(grew){ grew=false; state.missions.forEach(x=>{ if(!gone.has(x.id) && ((x.branchOf&&gone.has(x.branchOf)) || (x.mainId&&gone.has(x.mainId)))){ gone.add(x.id); grew=true; } }); }
+  state.missions.forEach(x=>{ if(x.id!==id && gone.has(x.id) && x.completed){ const P=state.progress; P.totalMisiones=Math.max(0,P.totalMisiones-1); if(x.type==='importante') P.totalMisionesImportantes=Math.max(0,P.totalMisionesImportantes-1); } });
+  state.missions=state.missions.filter(x=>!gone.has(x.id));
+}
+function misMainBandHtml(pass){
+  const mains=state.missions.filter(m=>m.numType==='principal' && pass(m)).sort((a,b)=>a.number-b.number);
+  return mains.length ? '<div class="mp-band">'+mains.map(misMainCardHtml).join('')+'</div>' : '';
+}
+function misMainCardHtml(m){
+  const kids=misAllKids(m.id), d=kids.filter(k=>k.completed).length;
+  const pct=kids.length?Math.round(d/kids.length*100):(m.completed?100:0);
+  return `<div class="mp-card ${m.completed?'done':''}" onclick="misOpenMain('${m.id}')">
+    <div class="mp-ribbon"><span class="mp-lbl">Misión principal</span><span class="mp-no">${esc(m.displayNumber)}</span></div>
+    <div class="mp-row"><div class="mp-name">${esc(m.name)}</div>
+      <button class="mis-box ${m.completed?'checked':''}" onclick="event.stopPropagation();toggleMissionComplete('${m.id}')" aria-label="Completar misión principal">${MIS_CHECK}</button></div>
+    <div class="mp-prog"><i style="width:${pct}%"></i></div>
+    <div class="mp-meta">${kids.length?d+' de '+kids.length+' misiones':'Sin misiones todavía'} · toca para abrir</div></div>`;
+}
+function misOpenMain(id){ _misMainSel=id; misAnimNext=true; renderMisiones(); window.scrollTo(0,0); }
+function misCloseMain(){ _misMainSel=null; misAnimNext=true; renderMisiones(); window.scrollTo(0,0); }
+function misTreeHtml(mainId,branchOf){
+  const ks=misKids(mainId,branchOf); if(!ks.length) return '';
+  return '<div class="mt-list">'+ks.map(k=>{
+    const sub=misTreeHtml(mainId,k.id);
+    const on=misIsTracked(k.id);
+    return `<div class="mt-node ${on?'mt-tracked':''}"><div class="mt-card">${missionCardHtml(k)}</div>
+      <div class="mt-act"><button class="mt-eye ${on?'on':''}" ${k.completed?'disabled':''} onclick="misTrackMission('${k.id}')">${MIS_EYE}<span>${on?'Siguiendo':(k.completed?'Completada':'Seguir')}</span></button>
+      <button class="mt-add" onclick="misCreateInMain('${k.id}')">+ añadir dentro de esta misión</button></div>${sub?`<div class="mt-kids">${sub}</div>`:''}</div>`;
+  }).join('')+'</div>';
+}
+function misRenderMainView(el){
+  const m=state.missions.find(x=>x.id===_misMainSel);
+  const kids=misAllKids(m.id), d=kids.filter(k=>k.completed).length, pct=kids.length?Math.round(d/kids.length*100):0;
+  _misIdx=0; misAnimNext=false;
+  const tree=misTreeHtml(m.id,null);
+  el.innerHTML=`
+    <button class="mp-back" onclick="misCloseMain()">← Todas las misiones</button>
+    <div class="mp-actions">
+      <button class="btn gold" onclick="misCreateInMain()">+ En esta principal</button>
+      <button class="btn" onclick="openCreateMissionModal()">Crear misión</button>
+    </div>
+    <div class="mp-hero">
+      <div class="mp-ribbon"><span class="mp-lbl">Misión principal</span><span class="mp-no">${esc(m.displayNumber)}</span></div>
+      <div class="mp-row"><div class="mp-name">${esc(m.name)}</div>
+        <button class="mis-box ${m.completed?'checked':''}" onclick="toggleMissionComplete('${m.id}')" aria-label="Completar misión principal">${MIS_CHECK}</button></div>
+      <div class="mp-desc">${esc(m.desc)||'Sin descripción.'}</div>
+      <button class="mp-follow ${misTrackedMain(m.id)?'on':''}" onclick="misTrackMain('${m.id}')">${MIS_EYE}<span>${misTrackedMain(m.id)?'Siguiendo esta misión principal':'Seguir esta misión principal'}</span></button>
+      <button class="mp-rw-btn" onclick="misRwToggle(this)" aria-expanded="${window._misRwOpen?'true':'false'}">Recompensas ${MIS_CHEV}</button>
+      <div class="mp-rw ${window._misRwOpen?'open':''}"><div class="mp-rw-in">${misRewardsHtml(m)}</div></div>
+      <div class="mp-prog"><i style="width:${pct}%"></i></div>
+      <div class="mp-meta">${kids.length?d+' de '+kids.length+' misiones completadas':'Aún no tiene misiones'}</div>
+      ${state.adminUnlocked?`<div class="mis-admin" style="margin-top:10px"><button class="btn small" onclick="openEditMissionModal('${m.id}')">Editar</button><button class="btn small danger" onclick="deleteMission('${m.id}')">Eliminar</button></div>`:''}
+    </div>
+    <div class="mp-stick ${window._misStickOpen?'open':''}"><button class="mp-stick-row" onclick="misStickToggle(this)"><span class="mp-stick-no">${esc(m.displayNumber)}</span><b>${esc(m.name)}</b><span class="mp-stick-p">${d}/${kids.length}</span>${MIS_CHEV}</button>
+      <div class="mp-stick-desc"><div>${esc(m.desc)||'Sin descripción.'}</div></div></div>
+    <div class="mp-sec">Lo necesario para completarla</div>
+    ${tree || '<div class="mp-empty">Todavía no hay misiones aquí. Usa “+ Crear en esta principal” para agregar la primera.</div>'}
+    ${misInfoHtml(m)}`;
+  { const tb=document.getElementById('topbar'); el.style.setProperty('--tb',(tb?tb.offsetHeight:0)+'px'); }
+}
+function misBranchOptions(mainId,branchOf,depth,sel){
+  return misKids(mainId,branchOf).map(k=>`<option value="${k.id}" ${k.id===sel?'selected':''}>${'— '.repeat(depth)}${esc(k.displayNumber)} · ${esc(k.name)}</option>`+misBranchOptions(mainId,k.id,depth+1,sel)).join('');
+}
+function misCreateInMain(branchOf){
+  const m=state.missions.find(x=>x.id===_misMainSel); if(!m) return;
+  openCreateMissionModal();
+  window._newMainId=m.id; window._newBranchOf=branchOf||null;
+  const nt=document.getElementById('m-numtype'), row=nt&&nt.closest('.row'), pw=document.getElementById('m-parent-wrap');
+  if(pw) pw.remove();
+  if(row) row.outerHTML=`<div class="field"><label>Va dentro de</label><select id="m-branch"><option value="">Misión principal ${esc(m.displayNumber)} · ${esc(m.name)}</option>${misBranchOptions(m.id,null,1,branchOf||'')}</select></div>`;
+  const t=document.querySelector('#modal-box .modal-title'); if(t) t.textContent='Crear misión · principal '+m.displayNumber;
+}
+</script>
+
+<style>
+/* ===== MISIONES PRINCIPALES (parte 2): seguimiento ===== */
+.mt-act{display:flex;align-items:center;gap:14px;margin:0 0 8px 44px;flex-wrap:wrap}
+.mt-act .mt-add{margin:0}
+.mt-eye,.mp-follow{display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid var(--hairline);color:var(--text-mid);font:700 11.5px var(--font-body);letter-spacing:.4px;border-radius:999px;padding:4px 11px 4px 9px;cursor:pointer}
+.mt-eye svg,.mp-follow svg{width:15px;height:15px;flex:none}
+.mt-eye:hover:not(:disabled),.mp-follow:hover{border-color:var(--gold-dim);color:var(--gold-bright)}
+.mt-eye.on,.mp-follow.on{background:rgba(219,159,117,.16);border-color:var(--gold);color:var(--gold-bright)}
+.mt-eye:disabled{opacity:.4;cursor:default}
+.mp-follow{margin-top:12px;padding:7px 14px 7px 11px;font-size:12.5px}
+.mt-tracked>.mt-card .mis{box-shadow:inset 3px 0 0 var(--gold)}
+.mt-flash>.mt-card .mis{animation:mtFlash 1.6s ease-out 1}
+@keyframes mtFlash{0%,40%{background:rgba(219,159,117,.22)}100%{background:transparent}}
+/* panel flotante a la izquierda */
+#mis-tracker{position:fixed;left:0;top:44%;z-index:60;display:none;align-items:flex-start;pointer-events:none}
+body:has(#sec-misiones.active) #mis-tracker{display:flex}
+#mis-tracker>*{pointer-events:auto}
+@media(min-width:861px){#mis-tracker{left:248px}}
+.tk-pill{display:flex;flex-direction:column;align-items:center;gap:3px;width:46px;padding:10px 0 8px;background:linear-gradient(160deg,var(--ink-2),var(--ink-1));border:1px solid var(--gold-dim);border-left:none;border-radius:0 14px 14px 0;color:var(--gold-bright);cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.tk-pill svg{width:20px;height:20px}
+.tk-pill b{font-size:10px;font-weight:800;color:var(--text-hi);letter-spacing:.2px;max-width:42px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-pill.choose{animation:tkPulse 1.8s ease-in-out infinite}
+@keyframes tkPulse{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}
+.tk-card{width:min(300px,calc(100vw - 24px));max-height:70vh;overflow:auto;background:var(--ink-1);border:1px solid var(--gold-dim);border-left:none;border-radius:0 16px 16px 0;padding:14px 14px 12px;box-shadow:0 10px 30px rgba(0,0,0,.55);animation:tkIn .28s cubic-bezier(.2,.8,.3,1) both}
+@keyframes tkIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+.tk-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.tk-top .tk-tag{flex:1;font-size:10px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold)}
+.tk-x{background:none;border:none;color:var(--text-low);font-size:18px;line-height:1;cursor:pointer;padding:0 4px}
+.tk-main{font-size:11.5px;color:var(--text-low);margin-bottom:10px}
+.tk-main b{color:var(--text-mid)}
+.tk-num{font-size:12px;font-weight:800;color:var(--gold-bright);letter-spacing:.5px}
+.tk-name{font-size:16.5px;font-weight:700;color:var(--text-hi);line-height:1.3;margin:2px 0 6px}
+.tk-desc{font-size:12.5px;line-height:1.5;color:var(--text-mid);margin-bottom:10px}
+.tk-btns{display:flex;gap:8px;flex-wrap:wrap}
+.tk-btns .btn{flex:1;white-space:nowrap}
+.tk-done{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:#8fd9a8;margin-bottom:4px}
+.tk-hint{font-size:12.5px;color:var(--text-mid);line-height:1.45;margin-bottom:10px}
+.tk-list{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.tk-opt{display:flex;gap:8px;align-items:baseline;text-align:left;width:100%;background:var(--ink-2);border:1px solid var(--hairline);border-radius:10px;padding:8px 10px;color:var(--text-hi);font:600 13px var(--font-body);cursor:pointer}
+.tk-opt:hover{border-color:var(--gold-dim)}
+.tk-opt i{font-style:normal;font-size:11.5px;color:var(--gold-bright);font-weight:800;flex:none}
+.tk-stop{background:none;border:none;color:var(--text-low);font:600 11.5px var(--font-body);cursor:pointer;padding:6px 0 0;letter-spacing:.3px}
+.tk-stop:hover{color:var(--gold-bright)}
+@media(prefers-reduced-motion:reduce){.tk-card,.tk-pill.choose{animation:none}}
+</style>
+<script>
+/* ===== MISIONES PRINCIPALES (parte 2): seguimiento con ojo y panel a la izquierda ===== */
+const MIS_EYE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+window._misTrackOpen=false;
+function misFlat(mainId){ const out=[]; const walk=b=>misKids(mainId,b).forEach(k=>{ out.push(k); walk(k.id); }); walk(null); return out; }
+function misIsTracked(id){ const t=state.misTrack; return !!(t && t.missionId===id); }
+function misTrackedMain(id){ const t=state.misTrack; return !!(t && t.mainId===id); }
+function misTrackGet(){
+  const t=state.misTrack; if(!t) return null;
+  const main=state.missions.find(m=>m.id===t.mainId && m.numType==='principal'); if(!main) return null;
+  const cur=state.missions.find(m=>m.id===t.missionId && m.mainId===t.mainId)||null;
+  return {main,cur};
+}
+function misTrackMain(mainId){
+  if(misTrackedMain(mainId)){ misTrackStop(); return; }
+  const first=misFlat(mainId).find(k=>!k.completed)||null;
+  state.misTrack={mainId, missionId:first?first.id:null};
+  window._misTrackOpen=true; window._misTrackFol=null; save(); renderMisiones();
+}
+function misTrackMission(id){
+  const k=state.missions.find(x=>x.id===id); if(!k||!k.mainId||k.completed) return;
+  state.misTrack={mainId:k.mainId, missionId:id};
+  window._misTrackOpen=true; window._misTrackFol=null; save(); renderMisiones();
+}
+function misTrackStop(){ state.misTrack=null; window._misTrackOpen=false; window._misTrackFol=null; save(); renderMisiones(); }
+function misTrackToggle(open){ window._misTrackOpen=open; misTrackRender(); }
+function misTrackGoto(){
+  const g=misTrackGet(); if(!g||!g.cur) return;
+  window._misTrackOpen=false;
+  if(_misMainSel!==g.main.id){ _misMainSel=g.main.id; }
+  renderMisiones();
+  const row=document.querySelector('.mis[data-id="'+g.cur.id+'"]'); if(!row) return;
+  const node=row.closest('.mt-node'); row.scrollIntoView({behavior:'smooth',block:'center'});
+  if(node){ node.classList.remove('mt-flash'); void node.offsetWidth; node.classList.add('mt-flash'); }
+}
+function misTrackComplete(){
+  const g=misTrackGet(); if(!g||!g.cur||g.cur.completed) return;
+  toggleMissionComplete(g.cur.id);
+}
+function misTrackCompleteMain(){
+  const g=misTrackGet(); if(!g||g.main.completed) return;
+  toggleMissionComplete(g.main.id);
+}
+function misTrackRender(){
+  let el=document.getElementById('mis-tracker');
+  const g=misTrackGet();
+  if(!g){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.id='mis-tracker'; (document.getElementById('app')||document.body).appendChild(el); }
+  const {main,cur}=g, following=!!(cur && !cur.completed);
+  const pending=misFlat(main.id).filter(k=>!k.completed);
+  if(window._misTrackFol===true && !following) window._misTrackOpen=true;   // al completar la misión seguida, el panel se abre solo para elegir otra
+  window._misTrackFol=following;
+  if(!window._misTrackOpen){
+    el.innerHTML=`<button class="tk-pill ${following?'':'choose'}" onclick="misTrackToggle(true)" aria-label="${following?'Ver misión seguida':'Elegir otra misión'}">${MIS_EYE}<b>${following?esc(cur.displayNumber):'Elegir'}</b></button>`;
+    return;
+  }
+  const head=`<div class="tk-top"><span class="tk-tag">${following?'Siguiendo':'Elige qué seguir'}</span><button class="tk-x" onclick="misTrackToggle(false)" aria-label="Minimizar">‹</button></div>
+    <div class="tk-main">Misión principal ${esc(main.displayNumber)} · <b>${esc(main.name)}</b></div>`;
+  let body='';
+  if(following){
+    body=`<div class="tk-num">${esc(cur.displayNumber)}</div><div class="tk-name">${esc(cur.name)}</div>
+      ${cur.desc?`<div class="tk-desc">${esc(cur.desc)}</div>`:''}
+      <div class="tk-btns"><button class="btn small" onclick="misTrackGoto()">Ver en la lista</button><button class="btn small gold" onclick="misTrackComplete()">Completar</button></div>`;
+  } else {
+    body=(cur?`<div class="tk-done">✓ Completaste «${esc(cur.name)}»</div>`:'')+
+      (pending.length
+        ? `<div class="tk-hint">Ya no puedes seguir esa misión. Toca otra para continuar.</div><div class="tk-list">${pending.map(k=>`<button class="tk-opt" onclick="misTrackMission('${k.id}')"><i>${esc(k.displayNumber)}</i><span>${esc(k.name)}</span></button>`).join('')}</div>`
+        : `<div class="tk-hint">No quedan misiones pendientes en esta principal.</div>${main.completed?'':'<div class="tk-btns" style="margin-bottom:10px"><button class="btn small gold" onclick="misTrackCompleteMain()">Completar la principal</button></div>'}`);
+  }
+  el.innerHTML=`<div class="tk-card">${head}${body}<button class="tk-stop" onclick="misTrackStop()">Dejar de seguir</button></div>`;
+}
+/* cada vez que se redibuja Misiones, se actualiza también el panel */
+{ const _rm=renderMisiones; renderMisiones=function(){ const r=_rm.apply(this,arguments); try{ misTrackRender(); }catch(e){ console.warn(e); } return r; }; }
+</script>
+
+<style>
+/* ===== MISIONES PRINCIPALES (parte 3): observador ===== */
+.mp-rw-btn{display:flex;align-items:center;gap:6px;margin-top:12px;background:none;border:none;color:var(--gold);font:800 11px var(--font-body);letter-spacing:1.5px;text-transform:uppercase;cursor:pointer;padding:2px 0}
+.mp-rw-btn .mis-chev{transition:transform .25s}
+.mp-rw-btn[aria-expanded="true"] .mis-chev{transform:rotate(180deg)}
+.mp-rw{display:grid;grid-template-rows:0fr;transition:grid-template-rows .35s cubic-bezier(.2,.8,.3,1)}
+.mp-rw.open{grid-template-rows:1fr}
+.mp-rw-in{overflow:hidden;min-height:0}
+.mp-rw.open .mp-rw-in{padding-top:8px}
+.mp-stick{position:sticky;top:var(--tb,0px);z-index:15;margin:0 -2px 10px;padding:0 2px;background:var(--ink-0);border-bottom:1px solid var(--hairline)}
+.mp-stick-row{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;color:var(--text-hi);font:700 14px var(--font-body);padding:9px 2px;cursor:pointer;text-align:left}
+.mp-stick-row b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-stick-no{font-size:11px;font-weight:800;color:var(--gold-bright);border:1px solid var(--gold-dim);border-radius:999px;padding:2px 9px}
+.mp-stick-p{font-size:11.5px;color:var(--text-low);font-weight:700}
+.mp-stick-row .mis-chev{transition:transform .25s;color:var(--text-low)}
+.mp-stick.open .mis-chev{transform:rotate(180deg)}
+.mp-stick-desc{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s ease}
+.mp-stick.open .mp-stick-desc{grid-template-rows:1fr}
+.mp-stick-desc>div{overflow:hidden;min-height:0;font-size:13px;line-height:1.5;color:var(--text-mid)}
+.mp-stick.open .mp-stick-desc>div{padding:0 2px 10px}
+/* información recopilada */
+.mi-wrap{display:flex;flex-direction:column;gap:8px}
+.mi-card{background:var(--ink-2);border:1px solid var(--hairline);border-radius:var(--radius-m);overflow:hidden}
+.mi-card.open{border-color:var(--gold-dim)}
+.mi-head{display:flex;align-items:center;gap:12px;width:100%;background:none;border:none;color:var(--text-hi);padding:12px 14px;cursor:pointer;text-align:left;font-family:var(--font-body)}
+.mi-ico{flex:none;width:34px;height:34px;border-radius:10px;background:var(--ink-1);display:flex;align-items:center;justify-content:center;color:var(--gold-bright)}
+.mi-ico svg{width:19px;height:19px}
+.mi-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mi-t b{font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mi-t i{font-style:normal;font-size:11.5px;color:var(--text-low)}
+.mi-head .mis-chev{color:var(--text-low);transition:transform .25s;flex:none}
+.mi-card.open .mi-head .mis-chev{transform:rotate(180deg)}
+.mi-body{display:none;padding:0 14px 14px}
+.mi-card.open .mi-body{display:block;animation:mpIn .3s ease both}
+.mi-paper{white-space:pre-wrap;font-size:13.5px;line-height:1.6;color:var(--text-mid);background:rgba(219,159,117,.07);border:1px solid var(--hairline);border-radius:10px;padding:12px 14px;margin-bottom:8px}
+.mi-rm{background:none;border:none;color:var(--text-low);font:600 11.5px var(--font-body);cursor:pointer;padding:4px 0}
+.mi-rm:hover{color:#e0594a}
+</style>
+<script>
+/* ===== MISIONES PRINCIPALES (parte 3): recompensas, barra fija e información recopilada ===== */
+window._misRwOpen=false; window._misStickOpen=false; window._misInfoOpen={};
+const MI_ICO={
+  scroll:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h11a2 2 0 0 1 2 2v1H9V6a2 2 0 0 0-2-2z"/><path d="M7 4a2 2 0 0 0-2 2v11a2 2 0 0 0 4 0V7"/><path d="M9 17a2 2 0 0 1-2 3h10a2 2 0 0 0 2-2v-3H9z"/></svg>',
+  book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 7h6"/></svg>',
+  note:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>'
+};
+function misRewardsHtml(m){
+  const r=m.rewards||{items:[]}, chips=[], rows=[];
+  if(r.cobre) chips.push(`<span class="mis-reward"><span class="coin-dot cobre"></span>${r.cobre}</span>`);
+  if(r.plata) chips.push(`<span class="mis-reward"><span class="coin-dot plata"></span>${r.plata}</span>`);
+  if(r.oro) chips.push(`<span class="mis-reward"><span class="coin-dot oro"></span>${r.oro}</span>`);
+  (r.items||[]).forEach(it=>{ const o=state.globalObjects.find(x=>x.id===it.objId), im=o?slotImgId(o):null;
+    rows.push(`<div class="mis-rw-row"><span class="mis-rw-img">${im?`<img src="${imgSrc(im)}" alt="">`:'◇'}</span><span class="mis-rw-name">${esc(getObjName(it.objId))} x${it.qty}</span></div>`); });
+  if(r.power){ const pw=state.powers.find(x=>x.id===r.power);
+    rows.push(`<div class="mis-rw-row"><span class="mis-rw-img">${pw&&pw.img?`<img src="${imgSrc(pw.img)}" alt="">`:'—'}</span><span class="mis-rw-name">${esc(getPowerName(r.power))}</span></div>`); }
+  if(!chips.length && !rows.length) return '<div class="mis-rewards"><span class="mis-none">Sin recompensas</span></div>';
+  return (chips.length?`<div class="mis-rewards">${chips.join('')}</div>`:'')+(rows.length?`<div class="mis-rw-list">${rows.join('')}</div>`:'');
+}
+function misRwToggle(btn){
+  window._misRwOpen=!window._misRwOpen;
+  btn.setAttribute('aria-expanded',window._misRwOpen?'true':'false');
+  const box=btn.nextElementSibling; if(box) box.classList.toggle('open',window._misRwOpen);
+}
+function misStickToggle(btn){ window._misStickOpen=!window._misStickOpen; btn.closest('.mp-stick').classList.toggle('open',window._misStickOpen); }
+
+/* --- información recopilada: pergaminos, libros y notas --- */
+function misInfoEntries(m){
+  const out=[], seen=new Set();
+  (m.info||[]).forEach(e=>{ out.push(Object.assign({},e,{key:'m'+e.id,manual:true})); if(e.ref) seen.add(e.kind+':'+e.ref); });
+  [m,...misAllKids(m.id)].filter(x=>x.completed).forEach(x=>{
+    ((x.rewards&&x.rewards.items)||[]).forEach(it=>{
+      const o=state.globalObjects.find(g=>g.id===it.objId); if(!o) return;
+      if(o.category==='pergamino'){ const k='scroll:o'+o.id; if(seen.has(k)) return; seen.add(k); out.push({kind:'scroll',key:'o'+o.id,title:o.name,text:o.desc||'',from:x}); }
+      else if(o.category==='libro' && o.linkedBook){ const bk=state.books.find(b=>b.id===o.linkedBook); if(!bk) return; const k='book:'+bk.id; if(seen.has(k)) return; seen.add(k); out.push({kind:'book',key:'b'+bk.id,ref:bk.id,title:bk.numeral+'. '+bk.name,from:x}); }
+    });
+  });
+  return out;
+}
+function misInfoResolve(e){
+  if(!e.manual) return e;
+  if(e.kind==='scroll'){ const s=state.scrolls.find(x=>x.id===e.ref); return {title:s?s.name:'(pergamino eliminado)', text:s?s.content:''}; }
+  if(e.kind==='book'){ const b=state.books.find(x=>x.id===e.ref); return {title:b?b.numeral+'. '+b.name:'(libro eliminado)'}; }
+  return e;
+}
+function misInfoHtml(m){
+  const KIND={scroll:'Pergamino',book:'Libro',note:'Nota'};
+  const cards=misInfoEntries(m).map(e0=>{
+    const e=Object.assign({},e0,misInfoResolve(e0)), open=!!window._misInfoOpen[e.key];
+    return `<div class="mi-card ${open?'open':''}"><button class="mi-head" onclick="misInfoToggle('${e.key}')"><span class="mi-ico">${MI_ICO[e.kind]||MI_ICO.note}</span>
+      <span class="mi-t"><b>${esc(e.title)}</b><i>${KIND[e.kind]||'Nota'} · ${e.manual?'agregado a mano':'obtenido en la misión '+esc(e.from.displayNumber)}</i></span>${MIS_CHEV}</button>
+      <div class="mi-body">${e.kind==='book'?`<button class="btn small gold" onclick="misInfoOpenBook('${e.ref}')">Leer libro</button>`:`<div class="mi-paper">${esc(e.text)||'Sin texto.'}</div>`}
+      ${e.manual?`<button class="mi-rm" onclick="misInfoRemove('${m.id}','${e.id}')">Quitar de aquí</button>`:''}</div></div>`;
+  }).join('');
+  return `<div class="mp-sec" style="margin-top:24px">Información recopilada</div>
+    <div class="mi-wrap">${cards||'<div class="mp-empty">Aquí se guardan los pergaminos y libros que consigas con esta misión, y lo que tú agregues.</div>'}</div>
+    <button class="btn small" style="margin-top:10px" onclick="misInfoAdd('${m.id}')">+ Agregar información</button>`;
+}
+function misInfoToggle(key){ window._misInfoOpen[key]=!window._misInfoOpen[key]; const m=state.missions.find(x=>x.id===_misMainSel); const y=window.scrollY; renderMisiones(); window.scrollTo(0,y); }
+function misInfoOpenBook(id){ if(typeof openBookReader==='function' && state.books.some(b=>b.id===id)) openBookReader(id); else toast('Ese libro ya no existe',true); }
+function misInfoRemove(mainId,eid){ const m=state.missions.find(x=>x.id===mainId); if(!m) return; m.info=(m.info||[]).filter(e=>e.id!==eid); save(); const y=window.scrollY; renderMisiones(); window.scrollTo(0,y); }
+function misInfoAdd(mainId){
+  window._miMain=mainId;
+  openModal(`<h3 class="modal-title">Agregar información</h3>
+    <div class="field"><label>Qué quieres agregar</label><select id="mi-kind" onchange="misInfoKind()">
+      <option value="new-scroll">Pergamino nuevo</option><option value="scroll">Pergamino que ya existe</option><option value="book">Libro que ya existe</option><option value="note">Nota</option></select></div>
+    <div id="mi-fields"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn gold" onclick="misInfoSave()">Agregar</button></div>`);
+  misInfoKind();
+}
+function misInfoKind(){
+  const k=document.getElementById('mi-kind').value, host=document.getElementById('mi-fields');
+  if(k==='new-scroll'||k==='note') host.innerHTML=`<div class="field"><label>${k==='note'?'Título':'Nombre del pergamino'}</label><input type="text" id="mi-title"></div><div class="field"><label>Texto</label><textarea id="mi-text" style="min-height:120px;"></textarea></div>${k==='new-scroll'?'<div style="font-size:12px;color:var(--text-low)">También aparecerá en Historia → Pergaminos.</div>':''}`;
+  else if(k==='scroll') host.innerHTML=state.scrolls.length?`<div class="field"><label>Pergamino</label><select id="mi-ref">${state.scrolls.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>`:'<div class="empty-state">Todavía no hay pergaminos en Historia.</div>';
+  else host.innerHTML=state.books.length?`<div class="field"><label>Libro</label><select id="mi-ref">${state.books.map(b=>`<option value="${b.id}">${esc(b.numeral+'. '+b.name)}</option>`).join('')}</select></div>`:'<div class="empty-state">Todavía no hay libros en Historia.</div>';
+}
+function misInfoSave(){
+  const m=state.missions.find(x=>x.id===window._miMain); if(!m) return;
+  const k=document.getElementById('mi-kind').value, g=id=>{ const e=document.getElementById(id); return e?e.value.trim():''; };
+  m.info=m.info||[]; let e=null;
+  if(k==='note'||k==='new-scroll'){
+    const title=g('mi-title'), text=g('mi-text'); if(!title){ toast('Escribe un título',true); return; }
+    if(k==='note') e={id:uid(),kind:'note',title,text};
+    else { const sc={id:uid(),name:title,content:text,unread:true,_open:false}; state.scrolls.push(sc); e={id:uid(),kind:'scroll',ref:sc.id}; }
+  } else { const ref=g('mi-ref'); if(!ref){ toast('No hay nada que elegir',true); return; } e={id:uid(),kind:k,ref}; }
+  m.info.push(e); save(); closeModal(); const y=window.scrollY; renderMisiones(); window.scrollTo(0,y); toast('Información agregada');
+}
+</script>
+
 </body>
 </html>
