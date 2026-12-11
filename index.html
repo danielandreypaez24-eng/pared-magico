@@ -2519,25 +2519,20 @@ body.bkv-open #app{filter:blur(9px);pointer-events:none;}
     <div class="brand"><span class="brand-name">Pared Mágico</span><span class="brand-num">Tercera parte</span></div>
     <div class="nav-group">
       <button class="nav-btn active" data-sec="inicio" onclick="goTo('inicio')"><span class="ic">01</span>Inicio</button>
-      <button class="nav-btn" data-sec="inventario" onclick="goTo('inventario')"><span class="ic">02</span>Inventario</button>
-      <button class="nav-btn" data-sec="espiritus" onclick="goTo('espiritus')"><span class="ic">03</span>Espíritus</button>
-      <button class="nav-btn" data-sec="misiones" onclick="goTo('misiones')"><span class="ic">04</span>Misiones</button>
-      <button class="nav-btn" data-sec="grimorio" onclick="goTo('grimorio')"><span class="ic">05</span>Grimorio</button>
-      <button class="nav-btn" data-sec="logros" onclick="goTo('logros')"><span class="ic">06</span>Logros</button>
-      <button class="nav-btn" data-sec="bestiario" onclick="goTo('bestiario')"><span class="ic">07</span>Bestiario</button>
-      <button class="nav-btn" data-sec="historia" onclick="goTo('historia')"><span class="ic">08</span>Historia</button>
-      <button class="nav-btn" data-sec="negocios" onclick="goTo('negocios')"><span class="ic">09</span>Negocios</button>
-      <button class="nav-btn" data-sec="peleas" onclick="goTo('peleas')"><span class="ic">10</span>Peleas</button>
+      <button class="nav-btn" data-sec="misiones" onclick="goTo('misiones')"><span class="ic">02</span>Misiones</button>
+      <button class="nav-btn" data-sec="inventario" onclick="goTo('inventario')"><span class="ic">03</span>Inventario</button>
+      <button class="nav-btn" data-sec="espiritus" onclick="goTo('espiritus')"><span class="ic">04</span>Espíritus</button>
+      <button class="nav-btn" data-sec="bestiario" onclick="goTo('bestiario')"><span class="ic">05</span>Bestiario</button>
+      <button class="nav-btn" data-sec="grimorio" onclick="goTo('grimorio')"><span class="ic">06</span>Grimorio</button>
+      <button class="nav-btn" data-sec="negocios" onclick="goTo('negocios')"><span class="ic">07</span>Negocios</button>
+      <button class="nav-btn" data-sec="logros" onclick="goTo('logros')"><span class="ic">08</span>Logros</button>
+      <button class="nav-btn" data-sec="peleas" onclick="goTo('peleas')"><span class="ic">09</span>Peleas</button>
+      <button class="nav-btn" data-sec="historia" onclick="goTo('historia')"><span class="ic">10</span>Historia</button>
     </div>
     <div id="admin-nav-group" class="hidden">
       <div class="admin-divider"></div>
       <div class="nav-group">
-        <button class="nav-btn admin" data-sec="objetos-globales" onclick="goTo('objetos-globales')"><span class="ic">A1</span>Objetos Globales</button>
-        <button class="nav-btn admin" data-sec="lore-videos" onclick="goTo('lore-videos')"><span class="ic">A2</span>Videos de Lore</button>
-        <button class="nav-btn admin" data-sec="bestiario-admin" onclick="goTo('bestiario-admin')"><span class="ic">A4</span>Bestiario (admin)</button>
-        <button class="nav-btn admin" data-sec="espiritus-admin" onclick="goTo('espiritus-admin')"><span class="ic">A6</span>Espíritus (admin)</button>
-        <button class="nav-btn admin" data-sec="iconos" onclick="goTo('iconos')"><span class="ic">A5</span>Íconos y animaciones</button>
-        <button class="nav-btn admin" data-sec="administrador" onclick="goTo('administrador')"><span class="ic">A3</span>Administrador</button>
+        <button class="nav-btn admin" data-sec="administrador" onclick="goTo('administrador')"><span class="ic">A</span>Administrador</button>
       </div>
     </div>
     <div class="sidebar-foot">
@@ -5821,12 +5816,12 @@ function openAddShopModal(){ openShopForm(null); }
 function openShopForm(shopId){
   let sh = null;
   if(shopId){ const site = state.sites.find(s=>s.id===negView.siteId); sh = site.shops.find(x=>x.id===shopId); }
-  _shopForm = { id:shopId||null, dialogs: sh? shopDialogs(sh).slice() : ['¡Hola, viajeros! ¿Qué se les ofrece hoy?'] };
+  _shopForm = { id:shopId||null, dialogs: sh? shopDialogs(sh).slice() : ['¡Hola, viajeros! ¿Qué se les ofrece hoy?'], cats: (sh&&sh.buyCats)? sh.buyCats.slice() : [] };
   const type = sh? (sh.type||'tienda') : 'tienda';
   openModal(`
     <h3 class="modal-title">${sh?'Editar Comercio':'Agregar Comercio'}</h3>
     <div class="field"><label>Tipo de comercio</label>
-      <select id="shop-type" onchange="document.getElementById('shop-rate-wrap').style.display=this.value==='subastador'?'block':'none'">
+      <select id="shop-type" onchange="document.getElementById('shop-rate-wrap').style.display=this.value==='subastador'?'block':'none';document.getElementById('shop-cats-wrap').style.display=this.value==='subastador'?'block':'none'">
         <option value="tienda" ${type==='tienda'?'selected':''}>Tienda (vende artículos)</option>
         <option value="subastador" ${type==='subastador'?'selected':''}>Subastador (compra tus objetos)</option>
       </select></div>
@@ -5834,6 +5829,8 @@ function openShopForm(shopId){
     <div class="field"><label>Color de Banner</label><input type="color" id="shop-color" value="${sh?sh.color:'#3e2a5c'}" style="height:36px;"></div>
     <div class="field"><label>Descripción</label><textarea id="shop-desc">${sh?esc(sh.desc||''):''}</textarea></div>
     <div class="field" id="shop-rate-wrap" style="display:${type==='subastador'?'block':'none'};"><label>Paga este % del valor del objeto</label><input type="number" min="1" max="500" id="shop-rate" value="${sh&&sh.buyRate!=null?sh.buyRate:50}"></div>
+    <div class="field" id="shop-cats-wrap" style="display:${type==='subastador'?'block':'none'};"><label>Solo compra estas categorías <span style="color:var(--text-low);text-transform:none;letter-spacing:0;">(sin elegir ninguna = compra de todo)</span></label>
+      <div class="chip-list" id="shop-cats">${AUC_CATS.map(c=>`<button type="button" class="cat-chip ${_shopForm.cats.includes(c[0])?'on':''}" onclick="toggleShopCat('${c[0]}',this)">${c[1]}</button>`).join('')}</div></div>
     <div class="field"><label>Diálogos (el 1.º al entrar por primera vez, el 2.º la siguiente vez…)</label>
       <div id="shop-dlgs"></div>
       <button class="btn small" type="button" onclick="addShopDlg()">+ Agregar diálogo</button></div>
@@ -5854,7 +5851,7 @@ function saveShopForm(){
   if(!dialogs.length){ toast('Escribe al menos un diálogo', true); return; }
   const type = document.getElementById('shop-type').value;
   const data = {name, type, color:document.getElementById('shop-color').value, desc:document.getElementById('shop-desc').value.trim(), dialogs, dialog:dialogs[0]};
-  if(type==='subastador') data.buyRate = Math.max(1, parseInt(document.getElementById('shop-rate').value)||50);
+  if(type==='subastador'){ data.buyRate = Math.max(1, parseInt(document.getElementById('shop-rate').value)||50); data.buyCats = (_shopForm.cats||[]).slice(); }
   if(_shopForm.id){ const sh = site.shops.find(x=>x.id===_shopForm.id); Object.assign(sh, data); }
   else site.shops.push({id:uid(), ...data, visits:0, items:[]});
   save(); closeModal(); renderNegocios();
@@ -5871,13 +5868,14 @@ function shopCardHtml(sh){
   };
   const dl = shopDialogs(sh);
   const quote = dl[Math.min(open? negOpenShop.dlg : 0, dl.length-1)];
-  const meta = isAuc ? `Compra tus objetos · paga ${sh.buyRate!=null?sh.buyRate:50}%` : `${sh.items.length} ${sh.items.length===1?'artículo':'artículos'}`;
+  const meta = isAuc ? `${(sh.buyCats&&sh.buyCats.length)?'Solo compra: '+auctionCatNames(sh):'Compra tus objetos'} · paga ${sh.buyRate!=null?sh.buyRate:50}%` : `${sh.items.length} ${sh.items.length===1?'artículo':'artículos'}`;
   let body = '';
   if(open){
     if(isAuc){
       const rows = [];
       state.inventory.slots.forEach((sl,i)=>{
         const o = state.globalObjects.find(x=>x.id===sl.objId); if(!o) return;
+        if(!auctionAccepts(sh,o)) return;   // solo se listan las categorías que este subastador compra
         const off = auctionOffer(sh, sl, 1);
         const sellable = !['mapa','clave'].includes(o.category) && o.rarity!=='unica' && (off.cobre||off.plata||off.oro);
         rows.push(`<div class="shp-row">
@@ -5887,7 +5885,7 @@ function shopCardHtml(sh){
           <button class="btn small gold" ${sellable?'':'disabled'} onclick="openSellModal('${sh.id}',${i})">Vender</button>
         </div>`);
       });
-      body = `<div class="shp-list">${rows.length? rows.join('') : '<div class="shp-empty">No tienes objetos para vender.</div>'}</div>`;
+      body = `<div class="shp-list">${rows.length? rows.join('') : `<div class="shp-empty">${(sh.buyCats&&sh.buyCats.length)?'No tienes objetos de las categorías que compra este subastador.':'No tienes objetos para vender.'}</div>`}</div>`;
     } else {
       body = `<div class="shp-list">
       ${sh.items.length? sh.items.map((it,idx)=>{
@@ -5923,9 +5921,24 @@ function shopCardHtml(sh){
     ${body}
   </div>`;
 }
+
+/* ---- Subastador por categorías ---- */
+const AUC_CATS=[['equipamiento','Equipamiento (todo)'],['equip-casco','Cascos'],['equip-pechera','Pecheras'],['equip-pantalones','Pantalones'],['equip-botas','Botas'],['equip-capa','Capas'],['equip-amuleto','Amuletos'],
+  ['arma','Armas'],['material','Materiales'],['artefacto','Artefactos'],['pocion','Pociones'],['consumible','Consumibles'],['gema','Gemas'],['llave','Llaves'],['libro','Libros'],['fragmento_base','Fragmentos base'],['fragmento_tipo','Fragmentos tipo']];
+function auctionAccepts(sh,o){
+  const c=sh&&sh.buyCats; if(!c||!c.length) return true;
+  return c.includes(o.category) || (o.category==='equipamiento' && o.subtype && c.includes('equip-'+o.subtype));
+}
+function auctionCatNames(sh){ return (sh.buyCats||[]).map(k=>(AUC_CATS.find(c=>c[0]===k)||[k,k])[1].replace(' (todo)','')).join(', '); }
+function toggleShopCat(key,btn){
+  const a=_shopForm.cats||(_shopForm.cats=[]), i=a.indexOf(key);
+  if(i>=0) a.splice(i,1); else a.push(key);
+  btn.classList.toggle('on',i<0);
+}
 /* ---- Subastador: venta de objetos del inventario ---- */
 function auctionOffer(sh, slot, qty){
-  const o = state.globalObjects.find(x=>x.id===slot.objId); const rate = (sh.buyRate!=null? sh.buyRate : 50)/100;
+  const o = state.globalObjects.find(x=>x.id===slot.objId);
+  if(o && !auctionAccepts(sh,o)) return {cobre:0,plata:0,oro:0}; const rate = (sh.buyRate!=null? sh.buyRate : 50)/100;
   const v = (o&&o.value)||{}, tot = {cobre:0,plata:0,oro:0};
   ['cobre','plata','oro'].forEach(k=>{
     const u = Math.floor((v[k]||0)*rate);
@@ -12694,7 +12707,7 @@ function misInfoSave(){
   25%{opacity:1;transform:none;box-shadow:0 0 0 2px var(--gold),0 0 30px rgba(219,159,117,.55)}
   100%{box-shadow:0 0 0 0 rgba(219,159,117,0)}
 }
-.disc-list{display:flex;flex-direction:column;gap:6px;margin:6px 0 4px;max-height:220px;overflow:auto}
+.disc-list{display:flex;flex-direction:column;gap:6px;margin:6px 0 4px;max-height:260px;overflow:auto}
 @media(prefers-reduced-motion:reduce){.mis-reveal{animation:none}}
 </style>
 <script>
@@ -12745,14 +12758,19 @@ function misDiscDecorate(){
 }
 window.openDiscoverMission=function(){
   const hid=state.missions.filter(m=>m.hidden).sort((a,b)=>String(a.displayNumber).localeCompare(String(b.displayNumber),undefined,{numeric:true}));
+  const where=m=>{ if(m.numType==='principal') return 'principal'; if(m.mainId){ const p=state.missions.find(x=>x.id===m.mainId); return 'dentro de la principal '+(p?p.displayNumber:'?'); } return 'Episodio '+m.episode; };
   openModal(`<h3 class="modal-title">Descubrir misión</h3>
-    <p style="font-size:13px;color:var(--text-mid);line-height:1.5;margin-bottom:12px;">Escribe el número o el nombre de una misión que todavía no se ve. Al descubrirla aparece en su lugar, en el orden que le toca.</p>
+    <p style="font-size:13px;color:var(--text-mid);line-height:1.5;margin-bottom:12px;">Escribe el número o el nombre, o elige una de la lista. Al descubrirla aparece en su lugar, en el orden que le toca.</p>
     <div class="field"><label>Número o nombre</label><input type="text" id="disc-q" placeholder="Ej. 7  ·  El sello roto" autocomplete="off"></div>
     <div id="disc-res"></div>
-    ${isAdmin()&&hid.length?`<div class="divider-label">Ocultas (solo admin)</div><div class="disc-list">${hid.map(m=>`<button class="tk-opt" onclick="discoverMission('${m.id}')"><i>${esc(m.displayNumber)}</i><span>${esc(m.name)}</span></button>`).join('')}</div>`:''}
+    ${hid.length?`<div class="divider-label">Misiones por descubrir (${hid.length})</div><div class="disc-list" id="disc-opts">${hid.map(m=>`<button class="tk-opt" data-k="${esc(normS(m.displayNumber+' '+m.name))}" onclick="discoverMission('${m.id}')"><i>${esc(m.displayNumber)}</i><span>${esc(m.name)} <small style="color:var(--text-low);font-weight:500;">· ${esc(where(m))}</small></span></button>`).join('')}</div>`:'<div style="font-size:12.5px;color:var(--text-low);margin-top:8px;">No hay misiones ocultas por descubrir.</div>'}
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn gold" onclick="discoverSubmit()">Descubrir</button></div>`);
   const q=document.getElementById('disc-q');
-  if(q){ q.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); discoverSubmit(); } }); setTimeout(()=>q.focus(),30); }
+  if(q){
+    q.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); discoverSubmit(); } });
+    q.addEventListener('input',()=>{ const t=cleanQ(q.value)||normS(q.value); document.querySelectorAll('#disc-opts .tk-opt').forEach(b=>{ b.style.display=(!t||b.dataset.k.includes(t))?'':'none'; }); });
+    setTimeout(()=>q.focus(),30);
+  }
 };
 window.discoverSubmit=function(){
   const q=cleanQ((document.getElementById('disc-q')||{}).value);
@@ -13175,18 +13193,30 @@ misMainCardHtml=function(m){
   h=h.replace('<div class="mp-card ','<div class="mp-card open ').replace('toca para abrir','toca para cerrar');
   return h.replace(/<\/div>\s*$/,'<div class="mp-exp" onclick="event.stopPropagation()">'+expandHtml(m)+'</div></div>');
 };
+/* abrir/cerrar una principal: solo se redibuja el panel; la lista de la izquierda se conserva tal cual (sin saltos) */
+function swapBand(fn){
+  const sec=document.getElementById('sec-misiones'), old=sec&&sec.querySelector('#missions-list'), y=window.scrollY;
+  fn();
+  const nl=sec&&sec.querySelector('#missions-list');
+  if(old&&nl&&old!==nl){ nl.replaceWith(old); old.classList.remove('mis-enter'); }
+  window.scrollTo(0,y);
+}
 misOpenMain=function(id){
   _misMainSel=(_misMainSel===id)?null:id; misAnimNext=false;
-  renderMisiones();
-  if(_misMainSel){ const c=document.querySelector('.mp-card.open'); if(c) c.scrollIntoView({block:'nearest',behavior:'smooth'}); }
+  swapBand(()=>renderMisiones());
+  if(_misMainSel){
+    const band=document.querySelector('#sec-misiones .mp-band'), c=band&&band.querySelector('.mp-card.open');
+    if(band&&c&&getComputedStyle(band).overflowY!=='visible'){ band.scrollTo({top:Math.max(0,c.offsetTop-band.offsetTop-30),behavior:'smooth'}); }
+  }
 };
-misCloseMain=function(){ _misMainSel=null; misAnimNext=false; renderMisiones(); };
-/* el panel conserva su scroll al redibujar */
+misCloseMain=function(){ _misMainSel=null; misAnimNext=false; swapBand(()=>renderMisiones()); };
+/* el panel conserva su scroll y la página no se mueve al redibujar */
 const _rm5=renderMisiones;
 renderMisiones=function(){
-  const b=document.querySelector('#sec-misiones .mp-band'), t=b?b.scrollTop:0;
+  const b=document.querySelector('#sec-misiones .mp-band'), t=b?b.scrollTop:0, y=window.scrollY, had=!!document.querySelector('#sec-misiones .mis-top');
   const r=_rm5.apply(this,arguments);
   const nb=document.querySelector('#sec-misiones .mp-band'); if(nb&&t) nb.scrollTop=t;
+  if(had&&y>0&&!window._misRevealId){ window.scrollTo(0,y); requestAnimationFrame(()=>window.scrollTo(0,y)); }
   return r;
 };
 })();
@@ -13224,5 +13254,88 @@ renderMisiones=function(){
   #sec-misiones.active:has(.mp-band) > .mp-band::before{display:none}
 }
 </style>
+<style>
+.cat-chip{background:var(--ink-2);border:1px solid var(--hairline);color:var(--text-mid);border-radius:999px;padding:5px 12px;font:600 12.5px var(--font-body);cursor:pointer}
+.cat-chip:hover{border-color:var(--gold-dim);color:var(--text-hi)}
+.cat-chip.on{background:rgba(219,159,117,.18);border-color:var(--gold);color:var(--gold-bright)}
+#shop-cats{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start}
+</style>
+<script>
+/* ===== Información de la misión principal: editar lo agregado ===== */
+(function(){
+const _mih=misInfoHtml;
+misInfoHtml=function(m){
+  let h=_mih.apply(this,arguments);
+  (m.info||[]).forEach(e=>{
+    if(e.kind!=='note'&&e.kind!=='scroll') return;
+    const rm=`<button class="mi-rm" onclick="misInfoRemove('${m.id}','${e.id}')">Quitar de aquí</button>`;
+    h=h.replace(rm,`<button class="mi-rm" style="margin-right:12px" onclick="misInfoEdit('${m.id}','${e.id}')">Editar</button>`+rm);
+  });
+  return h;
+};
+window.misInfoEdit=function(mainId,eid){
+  const m=state.missions.find(x=>x.id===mainId), e=m&&(m.info||[]).find(x=>x.id===eid); if(!e) return;
+  let title='',text='',sc=null;
+  if(e.kind==='note'){ title=e.title||''; text=e.text||''; }
+  else { sc=state.scrolls.find(x=>x.id===e.ref); if(!sc){ toast('Ese pergamino ya no existe',true); return; } title=sc.name||''; text=sc.content||''; }
+  window._miEdit={mainId,eid};
+  openModal(`<h3 class="modal-title">Editar ${e.kind==='note'?'nota':'pergamino'}</h3>
+    <div class="field"><label>${e.kind==='note'?'Título':'Nombre del pergamino'}</label><input type="text" id="mie-title" value="${esc(title)}"></div>
+    <div class="field"><label>Texto</label><textarea id="mie-text" style="min-height:140px;">${esc(text)}</textarea></div>
+    ${sc?'<div style="font-size:12px;color:var(--text-low);margin-bottom:8px;">Este pergamino también se actualiza en Historia.</div>':''}
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn gold" onclick="misInfoEditSave()">Guardar</button></div>`);
+};
+window.misInfoEditSave=function(){
+  const c=window._miEdit; if(!c) return;
+  const m=state.missions.find(x=>x.id===c.mainId), e=m&&(m.info||[]).find(x=>x.id===c.eid); if(!e) return;
+  const title=document.getElementById('mie-title').value.trim(), text=document.getElementById('mie-text').value;
+  if(!title){ toast('Escribe un título',true); return; }
+  if(e.kind==='note'){ e.title=title; e.text=text; }
+  else { const sc=state.scrolls.find(x=>x.id===e.ref); if(sc){ sc.name=title; sc.content=text; } }
+  save(); closeModal(); renderMisiones(); toast('Información actualizada');
+};
+})();
+</script>
+<style>
+.nav-label{font:800 10px var(--font-body);letter-spacing:1.6px;text-transform:uppercase;color:var(--text-low);padding:8px 14px 4px;opacity:.8}
+.nav-group+.nav-group{margin-top:2px}
+#admin-nav-group .nav-label{color:#9b4f48}
+</style>
+<script>
+{ const N={misiones:'02',inventario:'03',bestiario:'05',grimorio:'06',negocios:'07',logros:'08',historia:'10',mapa:'11',
+  administrador:'A1','objetos-globales':'A2','bestiario-admin':'A3','espiritus-admin':'A4','lore-videos':'A5',iconos:'A6'};
+  Object.keys(N).forEach(k=>{ if(SEC_INTRO[k]) SEC_INTRO[k][0]=N[k]; }); }
+</script>
+<style>
+.adm-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding-bottom:12px;border-bottom:1px solid var(--hairline)}
+.adm-tabs button{background:var(--ink-2);border:1px solid var(--hairline);color:var(--text-mid);border-radius:999px;padding:7px 15px;font:700 12.5px var(--font-body);cursor:pointer}
+.adm-tabs button:hover{color:var(--text-hi);border-color:#9b4f48}
+.adm-tabs button.on{background:rgba(224,138,131,.16);border-color:#e08a83;color:#ffb3ac}
+</style>
+<script>
+/* ===== Administrador: un solo botón en el menú y pestañas por dentro ===== */
+(function(){
+const TABS=[['administrador','General'],['objetos-globales','Objetos'],['bestiario-admin','Bestiario'],['espiritus-admin','Espíritus'],['lore-videos','Videos de Lore'],['iconos','Íconos y animaciones']];
+const SECS=TABS.map(t=>t[0]);
+function tabsHtml(sec){ return '<div class="adm-tabs">'+TABS.map(t=>`<button class="${t[0]===sec?'on':''}" onclick="goTo('${t[0]}')">${t[1]}</button>`).join('')+'</div>'; }
+const names=['renderAdministrador','renderObjetosGlobales','renderBestiarioAdmin','renderEspiritusAdmin','renderLoreVideos','renderIconos'];
+names.forEach((fn,i)=>{
+  const orig=window[fn]; if(typeof orig!=='function') return;
+  const sec=['administrador','objetos-globales','bestiario-admin','espiritus-admin','lore-videos','iconos'][i];
+  window[fn]=function(){
+    const r=orig.apply(this,arguments);
+    const el=document.getElementById('sec-'+sec);
+    if(el){ el.querySelectorAll(':scope>.adm-tabs').forEach(x=>x.remove()); el.insertAdjacentHTML('afterbegin',tabsHtml(sec)); }
+    return r;
+  };
+});
+const _go=goTo;
+goTo=function(sec){
+  const r=_go.apply(this,arguments);
+  if(SECS.includes(sec)){ document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.sec==='administrador')); }
+  return r;
+};
+})();
+</script>
 </body>
 </html>
