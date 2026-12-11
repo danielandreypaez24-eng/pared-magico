@@ -4232,8 +4232,8 @@ function inventarioTabHtml(){
 function invVitalsHtml(pid){
   const v=vitalsOf(pid);
   const row=(k,lab)=>{ const pct=v.max[k]>0?Math.round(v[k]/v.max[k]*100):0;
-    return `<div class="ivbar ${k}" title="${lab}"><i style="width:${pct}%"></i><b>${lab}</b><span>${v[k]} / ${v.max[k]}</span></div>`; };
-  return `<div class="ivbars">${row('hp','Vida')}${row('mp','Maná')}</div>`;
+    return `<div class="ivbar ${k}" title="${lab}"><b>${lab}</b><div class="ivtrack"><i style="width:${pct}%"></i></div><span>${v[k]} / ${v.max[k]}</span></div>`; };
+  return `<div class="ivbars">${row('hp','HP')}${row('mp','MP')}</div>`;
 }
 function setActiveCharacter(p){ state.activeCharacter=p; save(); renderInvTabContent(); }
 let _eqTimer=null, _eqLP=false;
@@ -6438,10 +6438,10 @@ function openCharacterSheet(playerId){
     <div class="lvl-box"><div class="lvl-top"><b>Nivel ${px.level}</b><span>${needNow? px.xp+' / '+needNow+' Exp' : 'Nivel máximo'}</span></div>
       <div class="mi-bar"><div style="width:${lvPct}%"></div></div>
       ${px.pts>0?`<div class="lvl-pts">Puntos de atributo disponibles: <b>${px.pts}</b></div>`:''}</div>
-    <div class="bar-label"><span>Salud</span><span><button class="vit-b" onclick="vitalAdj('${playerId}','hp',-5)">−5</button> <b>${vt.hp}</b> / ${hpTotal} HP <button class="vit-b" onclick="vitalAdj('${playerId}','hp',5)">+5</button></span></div>
+    <div class="bar-label"><span class="bl-k">HP</span><span><button class="vit-b" onclick="vitalAdj('${playerId}','hp',-5)">−5</button> <b>${vt.hp}</b> / ${hpTotal} HP <button class="vit-b" onclick="vitalAdj('${playerId}','hp',5)">+5</button></span></div>
     <div class="hp-bar"><div class="base" style="width:${hpBasePct}%"></div><div class="bonus" style="width:${hpBonusPct}%"></div></div>
     <div class="vit-strip hp"><div style="width:${Math.round(vt.hp/hpTotal*100)}%"></div></div>
-    <div class="bar-label" style="margin-top:10px;"><span>Maná / Energía</span><span><button class="vit-b" onclick="vitalAdj('${playerId}','mp',-5)">−5</button> <b>${vt.mp}</b> / ${mpTotal} MP <button class="vit-b" onclick="vitalAdj('${playerId}','mp',5)">+5</button></span></div>
+    <div class="bar-label" style="margin-top:10px;"><span class="bl-k">MP</span><span><button class="vit-b" onclick="vitalAdj('${playerId}','mp',-5)">−5</button> <b>${vt.mp}</b> / ${mpTotal} MP <button class="vit-b" onclick="vitalAdj('${playerId}','mp',5)">+5</button></span></div>
     <div class="mp-bar"><div class="base" style="width:${mpBasePct}%"></div><div class="bonus" style="width:${mpBonusPct}%"></div></div>
     <div class="vit-strip mp"><div style="width:${Math.round(vt.mp/mpTotal*100)}%"></div></div>
     <div class="divider-label">Atributos</div>
@@ -13533,5 +13533,90 @@ setInterval(()=>{
   };
 }
 </script>
+
+<style>
+/* ===== Inventario: boton discreto de Estadisticas ===== */
+.eq-stats-btn{display:block;margin:0 auto 12px;padding:5px 14px;background:transparent;border:1px solid var(--hairline);border-radius:999px;color:var(--text-low);font:700 9.5px var(--font-body);letter-spacing:1.8px;text-transform:uppercase;cursor:pointer;opacity:.7;transition:opacity .25s,color .25s,border-color .25s;-webkit-tap-highlight-color:transparent;}
+.eq-stats-btn:hover,.eq-stats-btn:focus-visible{opacity:1;color:var(--gold-bright);border-color:var(--gold-dim);outline:none;}
+</style>
+<script>
+/* ===== Inventario: boton de Estadisticas + informacion al pasar el mouse sobre lo equipado ===== */
+{ const _rcs=renderInvTabContent;
+  renderInvTabContent=function(){
+    const r=_rcs.apply(this,arguments);
+    const host=document.getElementById('inv-tab-content');
+    if(host && !host.querySelector('.eq-stats-btn')){
+      const anchor=host.querySelector('.eq-fxwrap')||host.querySelector('.equip-doll');
+      if(anchor){
+        const b=document.createElement('button');
+        b.type='button'; b.className='eq-stats-btn'; b.textContent='Estadísticas';
+        b.onclick=function(){ openCharacterSheet(state.activeCharacter); };
+        anchor.parentNode.insertBefore(b,anchor);
+      }
+    }
+    return r;
+  };
+}
+{ let _eqHover=null;
+  document.addEventListener('pointerover',function(e){
+    if(e.pointerType!=='mouse') return;
+    const el=e.target.closest&&e.target.closest('#inv-tab-content .equip-slot.filled');
+    if(!el||el===_eqHover) return;
+    const m=/eqTap\('([^']+)'\)/.exec(el.getAttribute('onclick')||''); if(!m) return;
+    const objId=(state.equipment[state.activeCharacter]||{})[m[1]]; if(!objId) return;
+    _eqHover=el;
+    showTooltip({target:el},objId,null);
+  });
+  document.addEventListener('pointerout',function(e){
+    if(!_eqHover) return;
+    if(e.relatedTarget && _eqHover.contains(e.relatedTarget)) return;
+    _eqHover=null; hideTooltip();
+  });
+  document.addEventListener('pointerdown',function(){ _eqHover=null; hideTooltip(); },true);
+}
+
+/* ===== Regeneracion de MP: 1 punto cada 5 s por jugador, contadores independientes ===== */
+const MP_REGEN_MS=5000;
+const _mpRg={ref:null,t:{}};
+function mpRegenTick(){
+  try{
+    if(typeof state==='undefined'||!state||!state.players) return;
+    if(_mpRg.ref!==state){ _mpRg.ref=state; _mpRg.t={}; }
+    const now=Date.now(); let changed=false;
+    state.players.forEach(function(pl){
+      const v=vitalsOf(pl.id);
+      if(v.hp<=0 || v.mp>=v.max.mp){ delete _mpRg.t[pl.id]; return; }   // muerto o con el MP lleno: no cuenta
+      if(_mpRg.t[pl.id]==null){ _mpRg.t[pl.id]=now; return; }            // empieza su propia cuenta de 5 s
+      const n=Math.floor((now-_mpRg.t[pl.id])/MP_REGEN_MS);
+      if(n<1) return;
+      const gain=Math.min(n,v.max.mp-v.mp);
+      state.vitals[pl.id].mp=v.mp+gain; changed=true;
+      if(v.mp+gain>=v.max.mp) delete _mpRg.t[pl.id]; else _mpRg.t[pl.id]+=n*MP_REGEN_MS;
+    });
+    if(!changed) return;
+    document.querySelectorAll('.dbar').forEach(function(el){
+      if(el._val!=null) return;                                          // no pisar una barra que se esta arrastrando
+      const i=dbarInfo(el); if(i) dbarPaint(el,i.cur,i.max,i.lock);
+    });
+    if(typeof currentSection!=='undefined' && currentSection==='inventario'){
+      const b=document.querySelector('#sec-inventario .ivbars');
+      if(b) b.outerHTML=invVitalsHtml(state.activeCharacter);
+    }
+    save();
+  }catch(e){}
+}
+setInterval(mpRegenTick,250);
+</script>
+<style>
+/* ===== Barras de HP / MP: la barra manda, el texto se queda pequeño ===== */
+.ivbar{display:grid;grid-template-columns:18px 1fr auto;align-items:center;gap:9px;height:auto;background:none;border:0;border-radius:0;overflow:visible;}
+.ivbar b{float:none;padding:0;font-size:9px;font-weight:700;letter-spacing:1.4px;color:var(--text-low);text-shadow:none;line-height:1;}
+.ivbar span{float:none;padding:0;font-size:9.5px;font-weight:600;color:var(--text-low);text-shadow:none;line-height:1;font-variant-numeric:tabular-nums;}
+.ivtrack{position:relative;height:13px;border-radius:7px;background:var(--ink-3);border:1px solid var(--hairline);overflow:hidden;}
+.bar-label .bl-k{font-size:9.5px;font-weight:700;letter-spacing:1.6px;color:var(--text-low);}
+#modal-box .dbar{height:14px;border-radius:7px;}
+#modal-box .dbar i{border-radius:7px 0 0 7px;}
+#modal-box .dbar span{font-size:9px;font-weight:600;letter-spacing:.3px;text-shadow:0 1px 2px rgba(0,0,0,.6);opacity:.8;}
+</style>
 </body>
 </html>
