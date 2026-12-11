@@ -8438,6 +8438,7 @@ function openSpPowerEdit(id){
     <label class="checkrow" style="margin:6px 0 10px;"><input type="checkbox" id="spp-ult" ${p&&p.ult?'checked':''} ${hasUlt?'disabled':''} onchange="document.getElementById('spp-affwrap').style.display=this.checked?'none':''"> Es la habilidad Última ${hasUlt?'(ya existe una)':''}</label>
     <div class="row"><div class="field"><label>Nivel de espíritu requerido</label><input type="number" id="spp-lv" min="1" max="${SP_MAX_LV}" value="${p?(p.reqLv||1):1}"></div>
       <div class="field" id="spp-affwrap" style="${p&&p.ult?'display:none':''}"><label>Afinidad requerida</label><input type="number" id="spp-aff" min="0" max="${SP_MAX_AFF}" value="${p?(p.reqAff||0):0}"></div></div>
+    <div class="field"><label>Cooldown (segundos)</label><input type="number" min="0" id="spp-cd" value="${p&&p.cd!=null?p.cd:10}"></div>
     <div class="divider-label">Niveles del poder</div>
     <p style="font-size:12px;color:var(--text-low);margin-bottom:6px;">Daño y MP de cada nivel. Mejorar a II y III cuesta puntos de atributo.</p>
     ${[0,1,2].map(i=>`<div class="sp-tedit"><b>${ROMAN[i]}</b><div class="field"><label>Daño</label><input type="number" min="0" id="spp-d${i}" value="${tiers[i].dmg}"></div><div class="field"><label>MP</label><input type="number" min="0" id="spp-m${i}" value="${tiers[i].mp}"></div>
@@ -8454,7 +8455,7 @@ function spSavePower(id, el){
   if(ult && spPowers(el).some(x=>x.ult && (!p || x.id!==p.id))){ toast('Ya existe una habilidad Última para este elemento', true); return; }
   const tiers = [0,1,2].map(i=>({dmg:Math.max(0,parseInt(g('spp-d'+i).value)||0), mp:Math.max(0,parseInt(g('spp-m'+i).value)||0), pts:i>0?Math.max(0,parseInt(g('spp-p'+i).value)||0):0}));
   const data = {name, desc:g('spp-desc').value.trim(), ult, reqLv:Math.max(1,Math.min(SP_MAX_LV,parseInt(g('spp-lv').value)||1)),
-    reqAff: ult ? SP_MAX_AFF : Math.max(0,Math.min(SP_MAX_AFF,parseInt(g('spp-aff').value)||0)), tiers};
+    reqAff: ult ? SP_MAX_AFF : Math.max(0,Math.min(SP_MAX_AFF,parseInt(g('spp-aff').value)||0)), tiers, cd:Math.max(0,parseInt(g('spp-cd').value)||0)};
   if(p) Object.assign(p, data); else { p = Object.assign({id:uid(), el, img:null}, data); S.powers.push(p); }
   if(_spTmpImg) p.img = _spTmpImg;
   save(); closeModal(); renderEspiritusAdmin(); toast('Poder guardado');
@@ -13618,5 +13619,131 @@ setInterval(mpRegenTick,250);
 #modal-box .dbar i{border-radius:7px 0 0 7px;}
 #modal-box .dbar span{font-size:9px;font-weight:600;letter-spacing:.3px;text-shadow:0 1px 2px rgba(0,0,0,.6);opacity:.8;}
 </style>
+
+<style>
+/* ===== Inventario: poderes equipados con MP y cooldown ===== */
+.ipw-block{margin:4px 0 14px;}
+.ipw-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:10px 0 14px;}
+.ipw,.ipw-empty{width:58px;height:58px;border-radius:15px;flex:0 0 auto;}
+.ipw{--e:100;position:relative;padding:0;border:0;background:var(--gold-dim);cursor:pointer;transition:transform .15s,background .2s;-webkit-tap-highlight-color:transparent;touch-action:manipulation;color:inherit;}
+.ipw.cd{background:conic-gradient(var(--gold-bright) calc(var(--e)*1%),var(--hairline) 0);}
+.ipw .ipw-art{position:absolute;inset:3px;border-radius:12px;overflow:hidden;background:var(--ink-2);display:flex;align-items:center;justify-content:center;color:var(--text-low);}
+.ipw .ipw-art img{width:100%;height:100%;object-fit:cover;transition:filter .25s;}
+.ipw .ipw-art svg{width:46%;height:46%;transition:filter .25s;}
+.ipw.off{cursor:default;}
+.ipw.off .ipw-art img,.ipw.off .ipw-art svg{filter:grayscale(1) brightness(.42);}
+.ipw:not(.off):hover{transform:translateY(-1px);}
+.ipw:not(.off):active{transform:scale(.96);}
+.ipw-mp{position:absolute;right:6px;bottom:5px;font:700 9px var(--font-body);line-height:1;color:#8cc3dd;text-shadow:0 1px 2px rgba(0,0,0,.95);pointer-events:none;}
+.ipw.nomp .ipw-mp{color:#e0685c;}
+.ipw-t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 13px var(--font-body);color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.95);font-variant-numeric:tabular-nums;pointer-events:none;}
+.ipw-empty{border:1px dashed var(--ink-4);}
+/* ===== Grimorio: fijados protagonistas, no fijados legibles ===== */
+.pin-row{grid-template-columns:repeat(4,minmax(0,92px))!important;gap:12px!important;justify-content:start;}
+.pin-slot{border-width:1.5px;}
+.power-grid{grid-template-columns:repeat(auto-fill,minmax(66px,1fr))!important;gap:8px!important;}
+</style>
+<script>
+/* ===== Cooldowns compartidos (se pierden al recargar o cambiar de partida) ===== */
+const _pwCd={ref:null,m:{}};
+function _pwCdMap(){ if(_pwCd.ref!==state){ _pwCd.ref=state; _pwCd.m={}; } return _pwCd.m; }
+function pwCdLeft(pid,kind,id){ const k=pid+':'+kind+':'+id, m=_pwCdMap(), e=m[k]; if(!e) return 0; const l=e.end-Date.now(); if(l<=0){ delete m[k]; return 0; } return l; }
+function pwCdTotal(pid,kind,id){ const e=_pwCdMap()[pid+':'+kind+':'+id]; return e?e.total:0; }
+function pwCdStart(pid,kind,id,secs){ if(!(secs>0)) return; _pwCdMap()[pid+':'+kind+':'+id]={end:Date.now()+secs*1000,total:secs*1000}; }
+
+/* Datos de un poder equipado: kind 'g' = Grimorio, 's' = espiritu */
+function invPwInfo(pid,kind,id){
+  if(kind==='g'){
+    const p=state.powers.find(x=>x.id===id); if(!p||!p.unlocked) return null;
+    const lv=p.level||0, d=lv>=1&&p.levels&&p.levels[lv-1];
+    return {name:p.name, dmg:d?(d.damage||0):(p.damage||0), mp:d?(d.cost||0):(p.cost||0), cd:d?(d.cooldown||0):(p.cooldown||0),
+            art:p.img?'<img src="'+imgSrc(p.img)+'" alt="" draggable="false">':'—'};
+  }
+  const s=spOf(pid); if(!s) return null;
+  const p=sp().powers.find(x=>x.id===id); if(!p||!spIsUnlocked(s,p)) return null;
+  const t=spTier(p,spPlv(s,p));
+  return {name:p.name, dmg:t.dmg, mp:t.mp, cd:(p.cd==null?10:p.cd), art:spPowerArt(p,s.el)};
+}
+function invPwCell(pid,kind,id){
+  const w=id&&invPwInfo(pid,kind,id);
+  if(!w) return '<div class="ipw-empty"></div>';
+  return '<button type="button" class="ipw off" data-pid="'+pid+'" data-k="'+kind+'" data-id="'+id+'" onclick="invPwUse(this)">'+
+    '<span class="ipw-art">'+w.art+'</span><span class="ipw-mp">'+w.mp+'</span><span class="ipw-t"></span></button>';
+}
+function invPwBlockHtml(pid){
+  const g=((state.pinnedPowers||{})[pid]||[]), s=spOf(pid), e=(s&&s.eq)||[];
+  const row=(kind,arr,n)=>{ let h=''; for(let i=0;i<n;i++) h+=invPwCell(pid,kind,arr[i]); return '<div class="ipw-row">'+h+'</div>'; };
+  return '<div class="ipw-block"><div class="equip-sep"><span>Poderes</span></div>'+row('g',g,4)+
+         '<div class="equip-sep"><span>Espíritu</span></div>'+row('s',e,3)+'</div>';
+}
+function invPwTick(){
+  const els=document.querySelectorAll('.ipw[data-pid]'); if(!els.length) return;
+  els.forEach(function(el){
+    const pid=el.dataset.pid, kind=el.dataset.k, id=el.dataset.id, w=invPwInfo(pid,kind,id);
+    if(!w){ el.classList.add('off'); return; }
+    const v=vitalsOf(pid), left=pwCdLeft(pid,kind,id), cd=left>0, nomp=v.mp<w.mp, dead=v.hp<=0;
+    el.classList.toggle('cd',cd); el.classList.toggle('nomp',nomp); el.classList.toggle('off',cd||nomp||dead);
+    const t=el.querySelector('.ipw-t');
+    if(cd){ const tot=pwCdTotal(pid,kind,id)||1; el.style.setProperty('--e',((1-left/tot)*100).toFixed(1)); t.textContent=Math.ceil(left/1000); }
+    else if(t.textContent) t.textContent='';
+    el.title=w.name+' · MP '+w.mp+' · Cooldown '+w.cd+' s'+(w.dmg?' · Daño '+w.dmg:'');
+  });
+}
+function invPwRefreshBars(){
+  document.querySelectorAll('.dbar').forEach(function(el){ if(el._val!=null) return; const i=dbarInfo(el); if(i) dbarPaint(el,i.cur,i.max,i.lock); });
+  const b=document.querySelector('#sec-inventario .ivbars'); if(b) b.outerHTML=invVitalsHtml(state.activeCharacter);
+}
+function invPwUse(el){
+  const pid=el.dataset.pid, kind=el.dataset.k, id=el.dataset.id, w=invPwInfo(pid,kind,id); if(!w) return;
+  const who=plPName(pid), v=vitalsOf(pid);
+  if(v.hp<=0){ toast(who+' está caído',true); return; }
+  const left=pwCdLeft(pid,kind,id);
+  if(left>0){ toast(w.name+' en espera: '+Math.ceil(left/1000)+' s',true); return; }
+  if(v.mp<w.mp){ toast('MP insuficiente: necesita '+w.mp+' y tiene '+v.mp,true); return; }
+  state.vitals[pid].mp=v.mp-w.mp; pwCdStart(pid,kind,id,w.cd);
+  save(); invPwRefreshBars(); invPwTick();
+  const F=state.fight, x=F&&F.pl&&F.pl.includes(pid)&&F.mons.find(q=>q.uid===F.target&&!q.dead);
+  if(x&&w.dmg) fxDamage(x,w.dmg,who+' usó '+w.name);
+  else toast(who+' usó '+w.name+' · -'+w.mp+' MP');
+}
+setInterval(invPwTick,200);
+
+/* Insertar el bloque de poderes entre el equipamiento y los botones de jugador */
+{ const _rc2=renderInvTabContent;
+  renderInvTabContent=function(){
+    const r=_rc2.apply(this,arguments);
+    const host=document.getElementById('inv-tab-content');
+    if(host && !host.querySelector('.ipw-block')){
+      const cs=host.querySelector('.char-select');
+      if(cs && host.querySelector('.equip-doll')){
+        const d=document.createElement('div'); d.innerHTML=invPwBlockHtml(state.activeCharacter);
+        cs.parentNode.insertBefore(d.firstChild,cs); invPwTick();
+      }
+    }
+    return r;
+  };
+}
+
+/* Mismo cooldown cuando se usan desde Peleas o desde Espiritus */
+{ const _fu=fightUsePower;
+  fightUsePower=function(kind,id){
+    const F=state.fight; if(!F) return _fu.apply(this,arguments);
+    const left=pwCdLeft(F.sel,kind,id);
+    if(left>0){ toast('En espera: '+Math.ceil(left/1000)+' s',true); return; }
+    const before=vitalsOf(F.sel).mp, pid=F.sel;
+    const r=_fu.apply(this,arguments);
+    if(vitalsOf(pid).mp<before){ const w=invPwInfo(pid,kind,id); if(w) pwCdStart(pid,kind,id,w.cd); }
+    return r;
+  };
+  const _su=spUse;
+  spUse=function(pid,id){
+    const left=pwCdLeft(pid,'s',id);
+    if(left>0){ toast('En espera: '+Math.ceil(left/1000)+' s',true); return; }
+    const before=vitalsOf(pid).mp, r=_su.apply(this,arguments);
+    if(vitalsOf(pid).mp<before){ const w=invPwInfo(pid,'s',id); if(w) pwCdStart(pid,'s',id,w.cd); }
+    return r;
+  };
+}
+</script>
 </body>
 </html>
