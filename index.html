@@ -12681,5 +12681,226 @@ function misInfoSave(){
 }
 </script>
 
+<style>
+/* ===== MISIONES OCULTAS + DESCUBRIR ===== */
+.mis-top-btns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn-disc{display:inline-flex;align-items:center;gap:8px}
+.btn-disc kbd{font:700 10.5px var(--font-body);border:1px solid currentColor;border-radius:4px;padding:1px 5px;opacity:.65}
+.mis.mis-hidden{opacity:.6}
+.mis.mis-hidden .mis-name{font-style:italic}
+.mp-card.mis-hidden{opacity:.6;border-style:dashed}
+.mis-reveal{animation:misReveal 1.9s ease-out 1}
+@keyframes misReveal{
+  0%{opacity:0;transform:translateY(12px) scale(.98);box-shadow:0 0 0 0 rgba(219,159,117,0)}
+  25%{opacity:1;transform:none;box-shadow:0 0 0 2px var(--gold),0 0 30px rgba(219,159,117,.55)}
+  100%{box-shadow:0 0 0 0 rgba(219,159,117,0)}
+}
+.disc-list{display:flex;flex-direction:column;gap:6px;margin:6px 0 4px;max-height:220px;overflow:auto}
+@media(prefers-reduced-motion:reduce){.mis-reveal{animation:none}}
+</style>
+<script>
+/* ===== MISIONES OCULTAS + DESCUBRIR + MOVER/CONVERTIR EN EDITAR ===== */
+(function(){
+const isAdmin=()=>!!state.adminUnlocked;
+const normS=s=>String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9.\s]/g,' ').replace(/\s+/g,' ').trim();
+const cleanQ=s=>normS(s).replace(/^(mision principal|mision|numero|no|n)\s*(?=\d)/,'').trim();
+const hiddenRow=on=>`<div class="checkrow" style="margin-top:6px;"><div class="toggle ${on?'on':''}" id="m-hidden-toggle" onclick="this.classList.toggle('on')"><div class="dot"></div></div> Oculta hasta que la descubran</div>`;
+
+/* --- 1) Las misiones ocultas no se dibujan (solo el admin las ve, atenuadas y con etiqueta) --- */
+const _rm2=renderMisiones;
+renderMisiones=function(){
+  const real=state.missions; let r;
+  if(!isAdmin() && real.some(m=>m.hidden)) state.missions=real.filter(m=>!m.hidden);
+  try{ r=_rm2.apply(this,arguments); } finally{ state.missions=real; }
+  try{ misDiscDecorate(); }catch(e){ console.warn(e); }
+  return r;
+};
+const _mc=missionCardHtml;
+missionCardHtml=function(m){
+  let h=_mc.apply(this,arguments);
+  if(m.hidden) h=h.replace('<div class="mis ','<div class="mis mis-hidden ').replace('<span class="mis-lead">','<span class="mis-tag violet">Oculta</span><span class="mis-lead">');
+  return h;
+};
+const _mmc=misMainCardHtml;
+misMainCardHtml=function(m){
+  let h=_mmc.apply(this,arguments);
+  if(m.hidden) h=h.replace('<div class="mp-card ','<div class="mp-card mis-hidden ').replace('Misión principal</span>','Misión principal · Oculta</span>');
+  return h;
+};
+
+/* --- 2) Botón "Descubrir misión" + animación al aparecer --- */
+function misDiscDecorate(){
+  const el=document.getElementById('sec-misiones'); if(!el) return;
+  if(!el.querySelector('.btn-disc')){
+    const btn='<button class="btn btn-disc" onclick="openDiscoverMission()" title="Descubrir misión (tecla D)">Descubrir misión <kbd>D</kbd></button>';
+    const top=el.querySelector('.mis-top > .btn.gold');
+    if(top){ const w=document.createElement('div'); w.className='mis-top-btns'; top.parentNode.insertBefore(w,top); w.insertAdjacentHTML('beforeend',btn); w.appendChild(top); }
+    else { const pa=el.querySelector('.mp-actions'); if(pa) pa.insertAdjacentHTML('beforeend',btn); }
+  }
+  const id=window._misRevealId;
+  if(id){
+    window._misRevealId=null;
+    const t=el.querySelector('.mis[data-id="'+id+'"]')||[...el.querySelectorAll('.mp-card')].find(c=>c.getAttribute('onclick')==="misOpenMain('"+id+"')");
+    if(t){ t.classList.add('mis-reveal'); setTimeout(()=>t.scrollIntoView({behavior:'smooth',block:'center'}),80); }
+  }
+}
+window.openDiscoverMission=function(){
+  const hid=state.missions.filter(m=>m.hidden).sort((a,b)=>String(a.displayNumber).localeCompare(String(b.displayNumber),undefined,{numeric:true}));
+  openModal(`<h3 class="modal-title">Descubrir misión</h3>
+    <p style="font-size:13px;color:var(--text-mid);line-height:1.5;margin-bottom:12px;">Escribe el número o el nombre de una misión que todavía no se ve. Al descubrirla aparece en su lugar, en el orden que le toca.</p>
+    <div class="field"><label>Número o nombre</label><input type="text" id="disc-q" placeholder="Ej. 7  ·  El sello roto" autocomplete="off"></div>
+    <div id="disc-res"></div>
+    ${isAdmin()&&hid.length?`<div class="divider-label">Ocultas (solo admin)</div><div class="disc-list">${hid.map(m=>`<button class="tk-opt" onclick="discoverMission('${m.id}')"><i>${esc(m.displayNumber)}</i><span>${esc(m.name)}</span></button>`).join('')}</div>`:''}
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn gold" onclick="discoverSubmit()">Descubrir</button></div>`);
+  const q=document.getElementById('disc-q');
+  if(q){ q.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); discoverSubmit(); } }); setTimeout(()=>q.focus(),30); }
+};
+window.discoverSubmit=function(){
+  const q=cleanQ((document.getElementById('disc-q')||{}).value);
+  if(!q){ toast('Escribe un número o un nombre',true); return; }
+  const hid=state.missions.filter(m=>m.hidden);
+  let found=hid.filter(m=>m.displayNumber!=='' && normS(m.displayNumber)===q);
+  if(!found.length) found=hid.filter(m=>normS(m.name)===q);
+  if(!found.length && q.length>=4) found=hid.filter(m=>normS(m.name).includes(q));
+  if(!found.length){
+    const vis=state.missions.some(m=>!m.hidden && (normS(m.displayNumber)===q||normS(m.name)===q));
+    toast(vis?'Esa misión ya está a la vista':'No hay ninguna misión oculta con ese nombre o número',true); return;
+  }
+  if(found.length>1){
+    document.getElementById('disc-res').innerHTML='<div class="disc-list">'+found.map(m=>`<button class="tk-opt" onclick="discoverMission('${m.id}')"><i>${esc(m.displayNumber)}</i><span>${esc(m.name)}${m.numType==='principal'?' (principal)':''}</span></button>`).join('')+'</div>';
+    return;
+  }
+  discoverMission(found[0].id);
+};
+window.discoverMission=function(id){
+  const m=state.missions.find(x=>x.id===id); if(!m||!m.hidden) return;
+  m.hidden=false; m._seen=true;
+  const byId=i=>state.missions.find(x=>x.id===i);
+  let blocked=false, p=m.branchOf?byId(m.branchOf):null;
+  while(p){ if(p.hidden) blocked=true; p=p.branchOf?byId(p.branchOf):null; }
+  const mn=m.mainId&&byId(m.mainId); if(mn&&mn.hidden) blocked=true;
+  save(); closeModal();
+  if(blocked){ renderMisiones(); toast('Descubierta: '+m.displayNumber+' · '+m.name+' (aparecerá al descubrir su misión de origen)'); return; }
+  misFilter='all';
+  if(m.mainId) _misMainSel=m.mainId; else _misMainSel=null;
+  window._misRevealId=id; misAnimNext=false;
+  renderMisiones();
+  toast('Misión descubierta: '+m.displayNumber+' · '+m.name);
+};
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||!e.key||e.key.toLowerCase()!=='d') return;
+  const t=e.target, tg=t&&t.tagName;
+  if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT'||(t&&t.isContentEditable)) return;
+  const sec=document.getElementById('sec-misiones'); if(!sec||!sec.classList.contains('active')) return;
+  if(document.getElementById('modal-layer').classList.contains('show')) return;
+  e.preventDefault(); openDiscoverMission();
+});
+
+/* --- 3) Crear: interruptor "Oculta" --- */
+const _ocm=openCreateMissionModal;
+openCreateMissionModal=function(){
+  _ocm.apply(this,arguments);
+  if(!isAdmin()) return;
+  const b=document.querySelector('#modal-box [onclick="saveNewMission()"]');
+  if(b&&b.parentNode) b.parentNode.insertAdjacentHTML('beforebegin',hiddenRow(false));
+};
+const _snm=saveNewMission;
+saveNewMission=function(){
+  const t=document.getElementById('m-hidden-toggle'), wantHidden=!!(t&&t.classList.contains('on'));
+  const n=state.missions.length;
+  _snm.apply(this,arguments);
+  if(wantHidden && state.missions.length>n){
+    const m=state.missions[state.missions.length-1]; m.hidden=true; m._seen=true;
+    save(); renderMisiones(); toast('Misión oculta creada: se verá cuando la descubran');
+  }
+};
+
+/* --- 4) Editar: ubicación (normal / principal / dentro de una principal) + oculta --- */
+function descendants(id){
+  const out=new Set([id]); let g=true;
+  while(g){ g=false; state.missions.forEach(x=>{ if(!out.has(x.id)&&((x.branchOf&&out.has(x.branchOf))||(x.mainId&&out.has(x.mainId)))){ out.add(x.id); g=true; } }); }
+  return out;
+}
+function posCurrent(m){
+  if(m.numType==='principal') return 'Es una misión principal';
+  if(m.numType==='rama'){
+    const p=state.missions.find(x=>x.id===m.mainId), b=m.branchOf&&state.missions.find(x=>x.id===m.branchOf);
+    return 'Dentro de '+(b?b.displayNumber+' · '+b.name:'la principal '+(p?p.displayNumber+' · '+p.name:'?'));
+  }
+  if(m.numType==='submision') return 'Submisión de la '+m.parent;
+  return 'Misión normal (suelta)';
+}
+function posOptions(m){
+  const ban=descendants(m.id); let h='';
+  state.missions.filter(x=>x.numType==='principal'&&!ban.has(x.id)).sort((a,b)=>a.number-b.number).forEach(p=>{
+    h+=`<option value="in:${p.id}:">Dentro de la principal ${esc(p.displayNumber)} · ${esc(p.name)}</option>`;
+    const walk=(b,d)=>misKids(p.id,b).forEach(k=>{ if(ban.has(k.id)) return; h+=`<option value="in:${p.id}:${k.id}">${'— '.repeat(d)}dentro de ${esc(k.displayNumber)} · ${esc(k.name)}</option>`; walk(k.id,d+1); });
+    walk(null,1);
+  });
+  return h;
+}
+const _oem=openEditMissionModal;
+openEditMissionModal=function(id){
+  _oem.apply(this,arguments);
+  const m=state.missions.find(x=>x.id===id); if(!m) return;
+  const nf=(document.getElementById('m-name')||{}).closest&&document.getElementById('m-name').closest('.field');
+  if(nf) nf.insertAdjacentHTML('afterend',`<div class="field"><label>Ubicación de la misión</label><select id="m-pos">
+    <option value="keep">Dejar como está — ${esc(posCurrent(m))}</option>
+    <option value="normal">Misión normal (sin principal)</option>
+    <option value="principal">Convertir en misión principal</option>${posOptions(m)}</select></div>`);
+  const dt=document.getElementById('m-done-toggle'), dr=dt&&dt.closest('.checkrow');
+  if(dr) dr.insertAdjacentHTML('beforebegin',hiddenRow(!!m.hidden));
+};
+function renumber(mainId){
+  const main=state.missions.find(x=>x.id===mainId); if(!main) return;
+  const walk=(b,disp)=>misKids(mainId,b).forEach((k,i)=>{ k.displayNumber=disp+'.'+(i+1); walk(k.id,k.displayNumber); });
+  walk(null,main.displayNumber);
+}
+function moveCheck(m,pos){
+  if(pos==='normal' && m.numType!=='normal'){
+    if(descendants(m.id).size>1) return 'Esta misión tiene misiones dentro. Muévelas primero.';
+  }
+  return null;
+}
+function moveMission(m,pos){
+  const oldMain=m.numType==='rama'?m.mainId:null, wasPrincipal=m.numType==='principal', oldNum=m.number, wasNormal=m.numType==='normal';
+  const desc=[...descendants(m.id)].filter(i=>i!==m.id).map(i=>state.missions.find(x=>x.id===i));
+  const subs=wasNormal?state.missions.filter(x=>x.numType==='submision'&&String(x.parent)===String(oldNum)):[];
+  const nextOrder=Math.max(0,...state.missions.map(x=>x.order||0))+1;
+  let mainId=null;
+  if(pos==='normal'){
+    if(m.numType==='normal') return;
+    m.numType='normal'; m.mainId=null; m.branchOf=null; m.parent=null; m.number=nextMissionNumber(); m.displayNumber=String(m.number);
+  } else if(pos==='principal'){
+    if(wasPrincipal) return;
+    m.number=nextMainNumber(); m.displayNumber=String(m.number);
+    m.numType='principal'; m.mainId=null; m.branchOf=null; m.parent=null; mainId=m.id;
+    desc.forEach(d=>{ d.mainId=m.id; if(d.branchOf===m.id) d.branchOf=null; });
+    subs.forEach(x=>{ x.numType='rama'; x.mainId=m.id; x.branchOf=null; x.parent=null; });
+  } else if(pos.startsWith('in:')){
+    const [,P,B]=pos.split(':'); mainId=P;
+    desc.forEach(d=>{ if(wasPrincipal && d.mainId===m.id && !d.branchOf) d.branchOf=m.id; d.mainId=P; });
+    m.numType='rama'; m.mainId=P; m.branchOf=B||null; m.parent=null; m.order=nextOrder;
+    subs.forEach(x=>{ x.numType='rama'; x.mainId=P; x.branchOf=m.id; x.parent=null; });
+  }
+  if(oldMain && oldMain!==mainId) renumber(oldMain);
+  if(mainId) renumber(mainId);
+}
+const _sem=saveEditedMission;
+saveEditedMission=function(){
+  const nm=document.getElementById('m-name');
+  const m=state.missions.find(x=>x.id===window._editMissionId);
+  if(!m||!nm||!nm.value.trim()) return _sem.apply(this,arguments);
+  const ps=document.getElementById('m-pos'), pos=ps?ps.value:'keep';
+  const ht=document.getElementById('m-hidden-toggle'), hid=ht?ht.classList.contains('on'):!!m.hidden;
+  if(pos!=='keep'){ const err=moveCheck(m,pos); if(err){ toast(err,true); return; } }
+  _sem.apply(this,arguments);
+  m.hidden=hid; if(hid) m._seen=true;
+  if(pos!=='keep') moveMission(m,pos);
+  save(); renderMisiones();
+};
+})();
+</script>
+
 </body>
 </html>
