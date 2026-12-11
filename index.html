@@ -2479,6 +2479,25 @@ body.bkv-open #app{filter:blur(9px);pointer-events:none;}
 #bk-viewer.previewing .bkv-prevbar{display:flex;}
 .bk-help ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:9px;font-size:13.5px;line-height:1.4;color:var(--text-mid);}
 .bk-help b{color:var(--gold-bright);}
+
+/* v161.65.0/66 — barras de vida/maná en inventario (solo lectura) */
+.ivbars{display:flex;flex-direction:column;gap:6px;margin:2px 0 12px;pointer-events:none;user-select:none;}
+.ivbar{position:relative;height:20px;border-radius:10px;background:var(--ink-3);overflow:hidden;border:1px solid var(--hairline);}
+.ivbar i{position:absolute;left:0;top:0;bottom:0;transition:width .3s;}
+.ivbar.hp i{background:linear-gradient(90deg,#7a2c2c,#e0594a);} .ivbar.mp i{background:linear-gradient(90deg,#2c4f7a,#5aa8c9);}
+.ivbar b,.ivbar span{position:relative;font-size:11px;line-height:18px;padding:0 9px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7);}
+.ivbar b{float:left;font-weight:700;letter-spacing:.5px;} .ivbar span{float:right;}
+.aff-edit{display:flex;gap:8px;align-items:center;margin-top:8px;}
+.aff-edit input{width:90px;}
+
+/* v162.0.0 — efectos activos */
+.eq-fxwrap{display:flex;gap:12px;justify-content:center;align-items:flex-start;}
+.fx-col{display:flex;flex-direction:column;flex-wrap:wrap;gap:6px;max-height:340px;align-content:flex-start;padding-top:4px;}
+.fxi{position:relative;width:38px;height:38px;border-radius:8px;overflow:hidden;display:flex;align-items:center;background:var(--ink-2);border:1px solid var(--gold-dim);cursor:pointer;transition:width .2s;flex-shrink:0;}
+.fxi:hover,.fxi.open{width:200px;z-index:6;background:var(--ink-3);}
+.fxi .fxi-img{width:36px;height:36px;flex-shrink:0;display:flex;align-items:center;justify-content:center;} .fxi img{width:36px;height:36px;object-fit:cover;}
+.fxi .fxi-tx{padding:0 8px;white-space:nowrap;font-size:11px;line-height:1.2;} .fxi .fxi-tx b{display:block;font-size:12px;}
+.fxi.shield{border-color:#5aa8c9;}
 </style>
 </head>
 <body>
@@ -2516,7 +2535,7 @@ body.bkv-open #app{filter:blur(9px);pointer-events:none;}
 <div id="sidebar-overlay" onclick="closeSidebar()"></div>
 <div id="app">
   <aside id="sidebar">
-    <div class="brand"><span class="brand-name">Pared Mágico</span><span class="brand-num">Tercera parte</span></div>
+    <div class="brand"><span class="brand-name">Pared Mágico</span><span class="brand-num">Tercera parte</span><span class="brand-num" id="app-version" style="margin-top:4px;opacity:.8;">v162.0.0</span></div>
     <div class="nav-group">
       <button class="nav-btn active" data-sec="inicio" onclick="goTo('inicio')"><span class="ic">01</span>Inicio</button>
       <button class="nav-btn" data-sec="misiones" onclick="goTo('misiones')"><span class="ic">02</span>Misiones</button>
@@ -2533,6 +2552,7 @@ body.bkv-open #app{filter:blur(9px);pointer-events:none;}
       <div class="admin-divider"></div>
       <div class="nav-group">
         <button class="nav-btn admin" data-sec="administrador" onclick="goTo('administrador')"><span class="ic">A</span>Administrador</button>
+        <button class="nav-btn admin" data-sec="efectos-admin" onclick="goTo('efectos-admin')"><span class="ic">E</span>Efectos</button>
       </div>
     </div>
     <div class="sidebar-foot">
@@ -2574,6 +2594,7 @@ body.bkv-open #app{filter:blur(9px);pointer-events:none;}
       <section id="sec-iconos" class="section"></section>
       <section id="sec-bestiario-admin" class="section"></section>
       <section id="sec-espiritus-admin" class="section"></section>
+      <section id="sec-efectos-admin" class="section"></section>
       <section id="sec-administrador" class="section"></section>
     </div>
   </main>
@@ -3059,6 +3080,7 @@ function fillImgPreview(boxId, assetId){
 
 /* ==================== NAVEGACIÓN ==================== */
 const SECTION_TITLES = {
+  'efectos-admin':'Efectos',
   inicio:'Inicio', misiones:'Misiones', logros:'Logros', inventario:'Inventario', espiritus:'Espíritus', 'espiritus-admin':'Espíritus (admin)', grimorio:'Grimorio',
   bestiario:'Bestiario', historia:'Historia y Pergaminos', mapa:'Mapa', negocios:'Negocios y Comercio', peleas:'Peleas',
   'objetos-globales':'Objetos Globales', 'lore-videos':'Videos de Lore', iconos:'Íconos y animaciones', 'bestiario-admin':'Bestiario (admin)', administrador:'Administrador'
@@ -3087,6 +3109,7 @@ function renderSection(sec){
   else if(sec==='inventario') renderInventario();
   else if(sec==='espiritus') renderEspiritus();
   else if(sec==='espiritus-admin') renderEspiritusAdmin();
+  else if(sec==='efectos-admin') renderEfectosAdmin();
   else if(sec==='grimorio') renderGrimorio();
   else if(sec==='bestiario') renderBestiario();
   else if(sec==='historia') renderHistoriaHub();
@@ -4183,6 +4206,7 @@ function inventarioTabHtml(){
     </div>
     <div class="panel">
       <div class="panel-head"><h3>Equipamiento</h3></div>
+      ${invVitalsHtml(state.activeCharacter)}
       ${(()=>{
         const eq = state.equipment[state.activeCharacter];
         const cell = id => {
@@ -4204,6 +4228,12 @@ function inventarioTabHtml(){
       </div>
     </div>
   </div>`;
+}
+function invVitalsHtml(pid){
+  const v=vitalsOf(pid);
+  const row=(k,lab)=>{ const pct=v.max[k]>0?Math.round(v[k]/v.max[k]*100):0;
+    return `<div class="ivbar ${k}" title="${lab}"><i style="width:${pct}%"></i><b>${lab}</b><span>${v[k]} / ${v.max[k]}</span></div>`; };
+  return `<div class="ivbars">${row('hp','Vida')}${row('mp','Maná')}</div>`;
 }
 function setActiveCharacter(p){ state.activeCharacter=p; save(); renderInvTabContent(); }
 let _eqTimer=null, _eqLP=false;
@@ -4227,6 +4257,7 @@ function unequipSlot(slotId){
   const objId = state.equipment[state.activeCharacter][slotId];
   if(!objId) return;
   state.equipment[state.activeCharacter][slotId] = null;
+  try{ fxOnUnequip(state.activeCharacter, slotId); }catch(e){}
   state.equipStates = state.equipStates || {};
   const _ek = state.activeCharacter+':'+slotId; const _es = state.equipStates[_ek]; delete state.equipStates[_ek];
   addToInventory(objId,1,_es);
@@ -4291,6 +4322,7 @@ function objectModalBody(o, sid, sl){
     ${hasValue? `<div class="power-modal-desc-label">Valor</div>${valueHtml(o.value)}` : ''}
     ${statsRows.length? `<div class="power-modal-stats">${statsRows.map(s=>`<div class="power-modal-stat"><div class="lbl">${s.lbl}</div><div class="val">${s.val}</div></div>`).join('')}</div>` : ''}
     ${abilities.length? `<div class="power-modal-desc-label">Habilidades</div><div class="chip-list" style="justify-content:center;margin-bottom:16px;">${abilities.map((a,i)=>`<span class="chip ${rarClass(a.rarity)}" style="cursor:pointer;" onclick="event.stopPropagation();showObjAbilityPopover(event,${i})">${esc(a.name)}</span>`).join('')}</div>` : ''}
+    ${fxModalHtml(o)}
     ${o.effect? `<div class="power-modal-desc-label">Efecto</div><div style="text-align:center;font-weight:700;color:${o.effect.color};font-size:13.5px;margin-bottom:6px;">${esc(o.effect.name)}</div><div class="power-modal-desc" style="margin-bottom:16px;">${esc(o.effect.desc)}</div>` : ''}
     ${restoreLine(o)}
     <div class="power-modal-desc-label">Descripción</div>
@@ -4347,6 +4379,7 @@ function equipFromSlot(slotIdx){
   const prev = state.equipment[state.activeCharacter][ranura];
   if(prev) addToInventory(prev,1,state.equipStates[ek]);
   state.equipment[state.activeCharacter][ranura] = obj.id;
+  try{ fxOnEquip(state.activeCharacter, obj, ranura); }catch(e){}
   state.equipStates[ek] = sst;
   removeOneFromSlot(slotIdx);
   closeModal(); renderInvTabContent();
@@ -4607,13 +4640,13 @@ function unlockPower(powerId){
 function askAdminPin(){
   openModal(`
     <h3 class="modal-title">Acceso Secreto</h3>
-    <div class="field"><label>PIN de Seguridad</label><input type="password" id="admin-pin" inputmode="numeric" maxlength="6" placeholder="••••"></div>
+    <div class="field"><label>PIN de Seguridad</label><input type="password" id="admin-pin" inputmode="numeric" maxlength="12" placeholder="••••"></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn gold" onclick="checkAdminPin()">Ingresar</button></div>
   `);
 }
 function checkAdminPin(){
   const pin = document.getElementById('admin-pin').value;
-  if(pin==='2009'){
+  if(pin==='1029652539'){
     state.adminUnlocked = true; save();
     document.getElementById('admin-nav-group').classList.remove('hidden');
     document.getElementById('admin-exit-btn').classList.remove('hidden');
@@ -4747,11 +4780,13 @@ function openCreateObjectModal(editId){
        uses:(eo.uses||1), useImgs:(eo.useImgs||[]).slice(),
        states:(eo.states||[]).map(st=>({...st, craft:{from:(st.craft&&st.craft.from)||'', materials:((st.craft&&st.craft.materials)||[]).map(m=>({...m}))}})), initialState:eo.initialState||null, baseKey:eo.baseKey||null}
     : {img:null, abilities:[], ingredients:[], effect:null, states:[], initialState:null, uses:1, useImgs:[]};
+  _newObjTemp.fxIds=(eo&&eo.fxIds||[]).slice();
   openModal(`
     <h3 class="modal-title">${eo?'Editar Objeto':'Crear Colección'}</h3>
     ${isBagObj(eo)?`<div class="field"><label>Imágenes de la bolsa</label><button class="btn gold" style="width:100%;" onclick="openBagImgs('${bagKindOf(eo)}')">Imágenes por estado (vacía / a medias / llena)</button></div>`:''}
     <div class="field"><label>Imagen</label><input type="file" accept="image/*" onchange="fileToAsset(this,d=>{_newObjTemp.img=d;fillImgPreview('o-img-preview',d);})">${imgPreviewBox('o-img-preview')}</div>
     <div class="field"><label>Nombre del Objeto</label><input type="text" id="o-name"></div>
+    <div class="field"><label>Efectos</label><div id="o-fx-box">${fxPickerHtml()}</div></div>
     <div class="row">
       <div class="field"><label>Cobre</label><input type="number" min="0" id="o-cobre" value="0"></div>
       <div class="field"><label>Plata</label><input type="number" min="0" id="o-plata" value="0"></div>
@@ -4970,7 +5005,7 @@ function saveNewObject(){
   let category = catRaw, subtype = null;
   if(catRaw.startsWith('equip-')){ category='equipamiento'; subtype = catRaw.replace('equip-',''); }
   const obj = {
-    id: _editObjId || uid(), name, img:_newObjTemp.img,
+    id: _editObjId || uid(), name, img:_newObjTemp.img, fxIds:(_newObjTemp.fxIds||[]).slice(),
     value:{cobre:parseInt(document.getElementById('o-cobre').value)||0, plata:parseInt(document.getElementById('o-plata').value)||0, oro:parseInt(document.getElementById('o-oro').value)||0},
     desc: document.getElementById('o-desc').value.trim(),
     rarity: category==='pergamino'?'unica':document.getElementById('o-rarity').value,
@@ -8064,6 +8099,11 @@ function playerMaxMp(pid){
   return 40 + (px.level-1) + mag*2;
 }
 function mpCur(pid){ const px = pxpOf(pid), mx = playerMaxMp(pid); return px.mpCur==null ? mx : Math.max(0, Math.min(mx, px.mpCur)); }
+function spSetAff(pid){
+  const s=spOf(pid), el=document.getElementById('sp-aff-input'); if(!s||!el) return;
+  const n=Math.max(0,Math.min(SP_MAX_AFF,parseInt(el.value)||0));
+  s.aff=n; save(); toast('Afinidad fijada en '+n); renderEspiritus();
+}
 function spRest(pid){ pxpOf(pid).mpCur = null; save(); toast('MP restaurado'); renderEspiritus(); }
 
 /* ---- Poderes ---- */
@@ -8146,6 +8186,7 @@ function spStatusHtml(pl, s){
     <div class="sp-bar cp"><div style="width:${cpPct}%"></div></div>
     <div class="sp-bar-row" style="margin-top:12px;"><span>Afinidad</span><span>${s.aff} / ${SP_MAX_AFF}</span></div>
     <div class="sp-bar aff"><div style="width:${affPct}%"></div>${spBarTicks(s)}</div>
+    ${state.adminUnlocked?`<div class="aff-edit"><input type="number" min="0" max="${SP_MAX_AFF}" id="sp-aff-input" value="${s.aff}"><button class="btn small" onclick="spSetAff('${pl.id}')">Fijar afinidad</button></div>`:''}
     <div class="sp-stats">
       <div><b>${px.pts}</b><span>Puntos de atributo</span></div>
       <div><b>${cur} / ${mx}</b><span>MP</span></div>
@@ -12241,8 +12282,8 @@ function fightMonHit(){
   const F=state.fight; if(!F) return;
   const x=F.mons.find(q=>q.uid===F.target&&!q.dead); if(!x) return;
   const inp=document.getElementById('fm-dmg'), d=Math.max(0,parseInt(inp&&inp.value)||0);
-  const v=vitalsOf(F.sel); state.vitals[F.sel].hp=Math.max(0,v.hp-d);
-  save(); renderPeleas(); toast(x.name+' hizo '+d+' de daño a '+plPName(F.sel));
+  const v=vitalsOf(F.sel); const _ab=fxAbsorb(F.sel,d); state.vitals[F.sel].hp=Math.max(0,v.hp-_ab.rest);
+  save(); renderPeleas(); toast(x.name+' hizo '+d+' de daño a '+plPName(F.sel)+(_ab.abs?' · el escudo absorbió '+_ab.abs:''));
 }
 { const _rp=renderPeleas; renderPeleas=function(){ const y=window.scrollY, r=_rp.apply(this,arguments); if(state.fight) window.scrollTo(0,y); return r; }; }
 
@@ -13336,6 +13377,161 @@ goTo=function(sec){
   return r;
 };
 })();
+
+/* ==================== EFECTOS (v161.66.0) ==================== */
+const FX_TYPES={hp:'Vida por segundo',mp:'Maná por segundo',stat:'Bonus de atributo',shield:'Escudo (absorbe daño)'};
+let _fxTemp={img:null}, _fxEditId=null;
+function fxDefs(){ state.effectDefs=state.effectDefs||[]; return state.effectDefs; }
+function fxGet(id){ return fxDefs().find(e=>e.id===id); }
+function fxSummary(e){
+  const d=e.duration>0? e.duration+' s':(e.type==='shield'?'hasta romperse':'mientras esté equipado');
+  if(e.type==='hp') return '+'+e.amount+' vida/s · '+d;
+  if(e.type==='mp') return '+'+e.amount+' maná/s · '+d;
+  if(e.type==='stat') return '+'+e.amount+' '+(e.stat||'fuerza')+' · '+d;
+  return 'Escudo de '+e.amount+' · '+d;
+}
+function fxIcon(e,sz){ return e.img?`<img src="${imgSrc(e.img)}" style="width:${sz}px;height:${sz}px;border-radius:8px;object-fit:cover;">`:`<div style="width:${sz}px;height:${sz}px;border-radius:8px;background:var(--ink-3);display:flex;align-items:center;justify-content:center;">✦</div>`; }
+function renderEfectosAdmin(){
+  const host=document.getElementById('sec-efectos-admin'); if(!host) return;
+  const L=fxDefs();
+  host.innerHTML=`<div class="panel"><div class="panel-head"><h3>Efectos</h3><button class="btn small gold" onclick="openFxEditor()">+ Crear efecto</button></div>
+    <p style="color:var(--text-low);font-size:12.5px;margin-bottom:12px;">Crea efectos con imagen, nombre, duración y descripción. Luego asígnalos a cualquier objeto desde su editor (campo Efectos).</p>
+    ${L.length?L.map(e=>`<div class="adm-lvl" style="gap:10px;">${fxIcon(e,44)}<div style="flex:1;min-width:0;"><b>${esc(e.name)}</b><div style="font-size:12px;color:var(--text-low);">${esc(fxSummary(e))}</div></div>
+      <button class="btn small" onclick="openFxEditor('${e.id}')">Editar</button><button class="btn small red" onclick="deleteFx('${e.id}')">Borrar</button></div>`).join(''):'<div class="empty-state">Aún no hay efectos.</div>'}</div>`;
+}
+function openFxEditor(id){
+  _fxEditId=id||null; const e=id?fxGet(id):null; _fxTemp={img:e?e.img:null};
+  openModal(`<h3 class="modal-title">${e?'Editar efecto':'Crear efecto'}</h3>
+    <div class="field"><label>Imagen</label><input type="file" accept="image/*" onchange="fileToAsset(this,d=>{_fxTemp.img=d;fillImgPreview('fx-img-preview',d);})">${imgPreviewBox('fx-img-preview')}</div>
+    <div class="field"><label>Nombre</label><input type="text" id="fx-name" value="${esc(e?e.name:'')}"></div>
+    <div class="field"><label>Descripción</label><textarea id="fx-desc" rows="3">${esc(e?e.desc:'')}</textarea></div>
+    <div class="field"><label>Tipo</label><select id="fx-type">${Object.entries(FX_TYPES).map(([k,v])=>`<option value="${k}" ${e&&e.type===k?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div class="row"><div class="field"><label>Cantidad</label><input type="number" min="1" id="fx-amount" value="${e?e.amount:5}"></div>
+    <div class="field"><label>Duración (segundos, 0 = sin límite)</label><input type="number" min="0" id="fx-dur" value="${e?e.duration:10}"></div></div>
+    <div class="field"><label>Atributo (solo para Bonus de atributo)</label><select id="fx-stat">${ATRIBUTOS.map(a=>`<option value="${a}" ${e&&e.stat===a?'selected':''}>${a}</option>`).join('')}</select></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn gold" onclick="saveFx()">Guardar</button></div>`);
+  if(_fxTemp.img) setTimeout(()=>fillImgPreview('fx-img-preview',_fxTemp.img),0);
+}
+function saveFx(){
+  const name=document.getElementById('fx-name').value.trim(); if(!name){ toast('Ingresa un nombre',true); return; }
+  const o={id:_fxEditId||uid(), name, img:_fxTemp.img, desc:document.getElementById('fx-desc').value.trim(),
+    type:document.getElementById('fx-type').value, amount:Math.max(1,parseInt(document.getElementById('fx-amount').value)||1),
+    duration:Math.max(0,parseInt(document.getElementById('fx-dur').value)||0), stat:document.getElementById('fx-stat').value};
+  const L=fxDefs(), i=L.findIndex(x=>x.id===o.id); if(i>=0) L[i]=o; else L.push(o);
+  save(); closeModal(); toast('Efecto guardado'); renderEfectosAdmin();
+}
+function deleteFx(id){
+  state.effectDefs=fxDefs().filter(e=>e.id!==id);
+  state.globalObjects.forEach(o=>{ if(o.fxIds) o.fxIds=o.fxIds.filter(x=>x!==id); });
+  save(); toast('Efecto borrado'); renderEfectosAdmin();
+}
+function fxPickerHtml(){
+  const ids=(_newObjTemp&&_newObjTemp.fxIds)||[], all=fxDefs();
+  return `<div class="chip-list">${ids.map(id=>{const e=fxGet(id); return e?`<span class="chip">${esc(e.name)} <a href="#" onclick="fxPickRemove('${id}');return false;">✕</a></span>`:'';}).join('')||'<span style="font-size:12px;color:var(--text-low);">Sin efectos</span>'}</div>
+    ${all.length?`<select id="fx-pick" onchange="fxPickAdd(this.value)" style="margin-top:6px;"><option value="">+ Agregar efecto…</option>${all.filter(e=>!ids.includes(e.id)).map(e=>`<option value="${e.id}">${esc(e.name)} — ${esc(fxSummary(e))}</option>`).join('')}</select>`:'<div style="font-size:12px;color:var(--text-low);margin-top:4px;">Crea efectos primero en la sección Efectos.</div>'}`;
+}
+function fxPickAdd(id){ if(!id) return; _newObjTemp.fxIds=_newObjTemp.fxIds||[]; if(!_newObjTemp.fxIds.includes(id)) _newObjTemp.fxIds.push(id); document.getElementById('o-fx-box').innerHTML=fxPickerHtml(); }
+function fxPickRemove(id){ _newObjTemp.fxIds=(_newObjTemp.fxIds||[]).filter(x=>x!==id); document.getElementById('o-fx-box').innerHTML=fxPickerHtml(); }
+function fxModalHtml(o){
+  const L=(o.fxIds||[]).map(fxGet).filter(Boolean); if(!L.length) return '';
+  return `<div class="power-modal-desc-label">Efectos</div><div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">${L.map(e=>`<div style="display:flex;gap:10px;align-items:center;text-align:left;">${fxIcon(e,40)}<div><b>${esc(e.name)}</b> <span style="font-size:12px;color:var(--gold-bright);">${esc(fxSummary(e))}</span>${e.desc?`<div style="font-size:12px;color:var(--text-low);">${esc(e.desc)}</div>`:''}</div></div>`).join('')}</div>`;
+}
+
+/* ==================== MOTOR DE EFECTOS (v162.0.0) ==================== */
+function fxList(pid){ state.fxActive=state.fxActive||{}; return state.fxActive[pid]=state.fxActive[pid]||[]; }
+function fxApply(pid,fxId,src){
+  const d=fxGet(fxId); if(!d) return null;
+  if(src==='use' && (d.type==='hp'||d.type==='mp') && !(d.duration>0)){      // sin duración al consumir: efecto instantáneo
+    const v=vitalsOf(pid); state.vitals[pid][d.type]=Math.min(v.max[d.type], v[d.type]+d.amount); return d.name+' +'+d.amount+' '+d.type.toUpperCase();
+  }
+  const L=fxList(pid); let inst=L.find(x=>x.fxId===fxId && x.src===src);
+  if(!inst){ inst={id:uid(),fxId,src,left:0,shield:0}; L.push(inst); }
+  inst.left=d.duration>0?d.duration:0; inst.shield=d.type==='shield'?d.amount:0;
+  return d.name;
+}
+function fxOnEquip(pid,obj,slot){
+  fxList(pid); state.fxActive[pid]=fxList(pid).filter(x=>x.src!=='eq:'+slot);
+  (obj.fxIds||[]).forEach(id=>fxApply(pid,id,'eq:'+slot));
+  fxRefreshUI();
+}
+function fxOnUnequip(pid,slot){ state.fxActive[pid]=fxList(pid).filter(x=>x.src!=='eq:'+slot); fxRefreshUI(); }
+function fxStat(pid,stat){
+  return fxList(pid).reduce((s,i)=>{ const d=fxGet(i.fxId); return s+((d&&d.type==='stat'&&d.stat===stat)?d.amount:0); },0);
+}
+function fxAbsorb(pid,dmg){
+  let rest=dmg, abs=0; const L=fxList(pid);
+  for(const i of L){ if(rest<=0) break; if(i.shield>0){ const a=Math.min(i.shield,rest); i.shield-=a; rest-=a; abs+=a; } }
+  state.fxActive[pid]=L.filter(i=>{ const d=fxGet(i.fxId); return !(d&&d.type==='shield'&&i.shield<=0); });
+  if(abs){ save(); fxRefreshUI(); }
+  return {abs,rest};
+}
+function fxTimeLabel(i,d){
+  if(d.type==='shield') return 'Escudo '+i.shield+'/'+d.amount+(i.left>0?' · '+i.left+' s':'');
+  return i.left>0 ? Math.floor(i.left/60)+':'+String(i.left%60).padStart(2,'0') : 'Sin límite';
+}
+function fxColHtml(pid){
+  return fxList(pid).map(i=>{ const d=fxGet(i.fxId); if(!d) return '';
+    return `<div class="fxi ${d.type==='shield'?'shield':''}" onclick="this.classList.toggle('open')" title="${esc(d.name)}"><div class="fxi-img">${d.img?`<img src="${imgSrc(d.img)}" alt="">`:'✦'}</div><div class="fxi-tx"><b>${esc(d.name)}</b>${esc(fxTimeLabel(i,d))}${i.src==='use'?` · <a href="#" onclick="fxDismiss('${pid}','${i.id}');return false;">quitar</a>`:''}</div></div>`; }).join('');
+}
+function fxDismiss(pid,id){ state.fxActive[pid]=fxList(pid).filter(x=>x.id!==id); save(); fxRefreshUI(); }
+function fxRefreshUI(){
+  if(typeof currentSection==='undefined'||currentSection!=='inventario') return;
+  const c=document.getElementById('fx-col'); if(c) c.innerHTML=fxColHtml(state.activeCharacter);
+  const b=document.querySelector('#sec-inventario .ivbars'); if(b) b.outerHTML=invVitalsHtml(state.activeCharacter);
+}
+let _fxN=0;
+setInterval(()=>{
+  try{
+    if(typeof state==="undefined"||!state||!state.fxActive) return; let dirty=false;
+    Object.keys(state.fxActive).forEach(pid=>{
+      state.fxActive[pid]=state.fxActive[pid].filter(i=>{
+        const d=fxGet(i.fxId); if(!d) return false;
+        if(d.type==='hp'||d.type==='mp'){ const v=vitalsOf(pid); const n=Math.min(v.max[d.type],v[d.type]+d.amount); if(n!==v[d.type]){ state.vitals[pid][d.type]=n; dirty=true; } }
+        if(i.left>0){ i.left--; dirty=true; if(i.left<=0) return false; }
+        return true;
+      });
+    });
+    if(dirty && (++_fxN%5===0)) save();
+    if(Object.values(state.fxActive).some(l=>l.length)||dirty) fxRefreshUI();
+  }catch(e){}
+},1000);
+/* consumir: aplica los efectos del objeto al personaje activo */
+{ const _u=useFromSlot;
+  useFromSlot=function(i){
+    const s=state.inventory.slots[i], o=s&&state.globalObjects.find(x=>x.id===s.objId), q=s?s.qty+':'+s.uses:'';
+    const r=_u.apply(this,arguments);
+    if(o&&o.fxIds&&o.fxIds.length&&!['equipamiento','arma'].includes(o.category) && (state.inventory.slots[i]!==s || q!==(s.qty+':'+s.uses))){
+      const out=o.fxIds.map(id=>fxApply(state.activeCharacter,id,'use')).filter(Boolean);
+      if(out.length){ save(); toast('Efectos: '+out.join(', ')); fxRefreshUI(); }
+    }
+    return r;
+  };
+}
+/* bonus de atributos de los efectos */
+{ const _vm=vitalMax; vitalMax=function(pid){ const m=_vm(pid); return {hp:m.hp+fxStat(pid,'salud')*5, mp:m.mp+fxStat(pid,'magia')*2}; }; }
+{ const _db=damageBreakdown; damageBreakdown=function(pid){ const r=_db(pid), f=fxStat(pid,'fuerza'); if(f){ r.fuerza+=f; r.str+=f*2; r.total+=f*2; } return r; }; }
+{ const _ocs2=openCharacterSheet;
+  openCharacterSheet=function(pid){
+    _ocs2.apply(this,arguments);
+    const box=document.getElementById('modal-box'); if(!box) return;
+    box.querySelectorAll('.stat-line').forEach(l=>{
+      const k=(l.firstElementChild.textContent||'').trim().toLowerCase(), b=fxStat(pid,k), sv=l.querySelector('.sv-bonus');
+      if(b&&sv) sv.textContent='+'+((parseInt(sv.textContent)||0)+b);
+    });
+  };
+}
+/* columna de efectos junto al equipamiento */
+{ const _rc=renderInvTabContent;
+  renderInvTabContent=function(){
+    const r=_rc.apply(this,arguments);
+    const doll=document.querySelector('#inv-tab-content .equip-doll');
+    if(doll&&!doll.parentElement.classList.contains('eq-fxwrap')){
+      const w=document.createElement('div'); w.className='eq-fxwrap'; doll.parentNode.insertBefore(w,doll); w.appendChild(doll);
+      const c=document.createElement('div'); c.className='fx-col'; c.id='fx-col'; c.innerHTML=fxColHtml(state.activeCharacter); w.appendChild(c);
+    }
+    return r;
+  };
+}
 </script>
 </body>
 </html>
