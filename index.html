@@ -3463,8 +3463,8 @@ function renderBookTimerArea(){
 }
 function triggerBookLevelUp(){
   if(state.bookLevel < ROMANOS.length-1) state.bookLevel++;
-  // inventory capacity scales +1 per level
-  state.inventory.capacity = 15 + state.bookLevel;
+  // inventory capacity scales +3 per level
+  state.inventory.capacity = 15 + state.bookLevel*3;
   save();
   playEffect('subida_nivel');
   const disp = document.getElementById('roman-display');
@@ -11736,7 +11736,9 @@ function renewDailyMissions(oldEp, newEp){
 }; }
 </script>
 <style>
-.mo-pan .map-paper.dungeon{background:#0d0907!important;background-image:none!important}
+.mo-pan .map-paper.dungeon{background:transparent!important;background-image:none!important}
+#map-overlay.dg-free{background:#0d0907!important}
+#map-overlay.dg-free .mo-wrap{filter:none!important;box-shadow:none!important}
 .dg-cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .map-paper.dungeon .pl-name{color:#f1dfb8!important;text-shadow:0 1px 3px #000!important}
 #dg-bar{position:absolute;z-index:8;left:50%;transform:translateX(-50%);bottom:calc(66px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;justify-content:center;gap:5px;max-width:94vw;padding:6px;border-radius:16px;background:rgba(20,11,5,.85);border:1px solid rgba(241,223,184,.18);backdrop-filter:blur(8px)}
@@ -11747,54 +11749,107 @@ function renewDailyMissions(oldEp, newEp){
 <script>
 /* ===== MAPA: dimensión al crear + modo personalizado (mazmorra) + arrastre sin mover estructuras ===== */
 (function(){
-const TL=[['0','Roca','#16110d'],['1','Piso','#6b5d4d'],['2','Muro','#3a2f28'],['3','Puerta','#8a5a2b'],['4','Agua','#2f6f9a'],['5','Escalera','#9a8f7d'],['6','Trampa','#6b5d4d'],['7','Lava','#d4561a']], CV=48;
+const TL=[['0','Borrar','#2a2118'],['1','Piso','#cdbfa6'],['2','Muro','#3a2f28'],['3','Puerta','#8a5a2b'],['4','Agua','#2f6f9a'],['5','Escalera','#9a8f7d'],['6','Trampa','#6b5d4d'],['7','Lava','#d4561a']], CV=48;
 window.dgTool=null; let undo=[];
 const D=()=>mapaData(), isC=()=>D().size==='cus', cl=(v,a,b)=>Math.max(a,Math.min(b,parseInt(v)||a));
 window.mapSizeFields=function(d){
   if(!d){ d={}; try{ const o=typeof _editObjId!=='undefined'&&_editObjId&&state.globalObjects.find(x=>x.id===_editObjId); if(o) d=(state.mapsData||{})[o.mapKey||o.id]||{}; }catch(e){} }
   const k=d.size||'peq', c=d.cols||24, r=d.rows||14;
-  return `<div class="divider-label">Dimensión del mapa</div><div class="field"><select id="ms-k" onchange="document.getElementById('ms-cus').style.display=this.value==='cus'?'block':'none'">${[['peq','Pequeño · 2400×1350'],['med','Mediano · 3600×2025'],['gra','Grande · 4800×2700'],['cus','Personalizado (tipo mazmorra)']].map(([v,l])=>`<option value="${v}" ${v===k?'selected':''}>${l}</option>`).join('')}</select></div>
-  <div id="ms-cus" style="display:${k==='cus'?'block':'none'}"><div style="display:flex;gap:8px"><div class="field" style="flex:1"><label>Columnas (4–60)</label><input type="number" id="ms-c" min="4" max="60" value="${c}"></div><div class="field" style="flex:1"><label>Filas (4–60)</label><input type="number" id="ms-r" min="4" max="60" value="${r}"></div></div>
-  <div style="font-size:11.5px;color:var(--text-low);margin-bottom:10px">Cada casilla mide 100 px. Dentro del mapa: «Mover / Tamaño» abre la paleta (roca, piso, muro, puerta, agua…) para diseñar cada espacio.</div></div>`;
+  return `<div class="divider-label">Dimensión del mapa</div><div class="field"><select id="ms-k" onchange="document.getElementById('ms-cus').style.display=this.value==='cus'?'block':'none'">${[['peq','Pequeño · 2400×1350'],['med','Mediano · 3600×2025'],['gra','Grande · 4800×2700'],['cus','Mazmorra libre (sin bordes ni límite)']].map(([v,l])=>`<option value="${v}" ${v===k?'selected':''}>${l}</option>`).join('')}</select></div>
+  <div id="ms-cus" style="display:${k==='cus'?'block':'none'}"><div style="display:flex;gap:8px"><div class="field" style="flex:1"><label>Casillas de ancho (inicial)</label><input type="number" id="ms-c" min="4" max="200" value="${c}"></div><div class="field" style="flex:1"><label>Casillas de alto (inicial)</label><input type="number" id="ms-r" min="4" max="200" value="${r}"></div></div>
+  <div style="font-size:11.5px;color:var(--text-low);margin-bottom:10px">Sin marco: solo se ve lo que construyes (suelo, puertas, agua…) y las paredes se dibujan solas alrededor. El mapa crece solo hacia donde dibujes. Dentro del mapa: «Mover / Tamaño» abre la paleta; con «＋ Objeto / imagen» pones decoraciones.</div></div>`;
 };
-function setDims(d,k,c,r){ d.size=k; if(k==='cus'){ c=cl(c,4,60); r=cl(r,4,60); const old=d.tiles||[]; d.cols=c; d.rows=r; d.tiles=Array.from({length:r},(_,j)=>((old[j]||'')+'0'.repeat(c)).slice(0,c)); } }
+function setDims(d,k,c,r){ d.size=k; if(k==='cus'){ c=cl(c,4,200); r=cl(r,4,200);
+  if(k==='cus'){ try{ fogData().border=false; }catch(e){} } const old=d.tiles||[]; d.cols=c; d.rows=r; d.tiles=Array.from({length:r},(_,j)=>((old[j]||'')+'0'.repeat(c)).slice(0,c)); } }
 window.mapSizeSave=function(key){ const e=document.getElementById('ms-k'); if(!e) return; state.mapsData=state.mapsData||{}; const d=state.mapsData[key]||(state.mapsData[key]={places:[],currentPlace:null}); setDims(d,e.value,(document.getElementById('ms-c')||{}).value,(document.getElementById('ms-r')||{}).value); };
 window.openMapSizeModal=function(){ openModal(`<h3 class="modal-title">Dimensión del mapa</h3>${mapSizeFields(D())}<p style="font-size:12px;color:var(--text-low);line-height:1.45;margin:0 0 12px">Los sitios conservan su posición proporcional. Las nubes se recolocan.</p><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn gold" onclick="mapSizeApply()">Aplicar</button></div>`); };
 window.mapSizeApply=function(){ const d=D(); setDims(d,document.getElementById('ms-k').value,(document.getElementById('ms-c')||{}).value,(document.getElementById('ms-r')||{}).value);
   try{ fogData().cleared={}; _fogCache={sig:'',list:[]}; _bSig=''; }catch(e){} save(); closeModal(); mapaApplySize(); renderMapa();
   const cur=d.places.find(p=>p.id===d.currentPlace), st=document.querySelector('#map-overlay .mo-stage'); if(st) mapaCenterOn(cur?cur.x:50,cur?cur.y:50,Math.max(Math.max(st.clientWidth/MAPW,st.clientHeight/MAPH),.8)); };
+function drawTile(g,t,h){            // dibuja una casilla en (0,0) con tamaño 48
+  const CV=48;
+  if(t==='2'){ g.fillStyle='#2b221b'; g.fillRect(0,0,CV,CV); g.strokeStyle='rgba(0,0,0,.55)'; g.lineWidth=1.5; g.beginPath(); g.moveTo(0,16);g.lineTo(CV,16);g.moveTo(0,32);g.lineTo(CV,32);g.moveTo(24,0);g.lineTo(24,16);g.moveTo(12,16);g.lineTo(12,32);g.moveTo(36,16);g.lineTo(36,32);g.moveTo(24,32);g.lineTo(24,48);g.stroke(); g.strokeStyle='rgba(255,235,200,.07)'; g.strokeRect(1,1,CV-2,CV-2); return; }
+  const base={'1':'#cdbfa6','3':'#cdbfa6','4':'#3f86b5','5':'#a89c86','6':'#cdbfa6','7':'#d4561a'}[t]||'#cdbfa6';
+  g.fillStyle=base; g.fillRect(0,0,CV,CV);
+  g.fillStyle='rgba('+((h&1)?'255,255,255':'0,0,0')+','+((h%7)/110)+')'; g.fillRect(0,0,CV,CV);
+  g.strokeStyle='rgba(55,40,26,.22)'; g.lineWidth=1; g.strokeRect(.5,.5,CV-1,CV-1);
+  if(t==='3'){ g.fillStyle='#4a2c10'; g.fillRect(8,6,CV-16,CV-12); g.fillStyle='#d9b45a'; g.fillRect(CV-16,CV/2-2,4,4); }
+  else if(t==='4'){ g.strokeStyle='rgba(255,255,255,.4)'; g.lineWidth=1.5; g.beginPath(); for(let k=0;k<2;k++){ g.moveTo(4,16+k*18); g.quadraticCurveTo(14,8+k*18,24,16+k*18); g.quadraticCurveTo(34,24+k*18,44,16+k*18); } g.stroke(); }
+  else if(t==='5'){ g.strokeStyle='rgba(0,0,0,.45)'; g.lineWidth=1.5; g.beginPath(); for(let k=1;k<6;k++){ g.moveTo(4,k*8);g.lineTo(CV-4,k*8); } g.stroke(); }
+  else if(t==='6'){ g.fillStyle='#6f757c'; for(let a=0;a<3;a++) for(let b=0;b<3;b++){ const px=8+a*14, py=8+b*14; g.beginPath(); g.moveTo(px,py+10);g.lineTo(px+5,py);g.lineTo(px+10,py+10);g.fill(); } }
+  else if(t==='7'){ g.fillStyle='#ffb347'; g.beginPath(); g.arc(14+(h%20),14+((h>>3)%20),5,0,6.3); g.fill(); }
+}
 function dgDraw(){
-  const cv=document.getElementById('mapa-canvas'); if(!cv) return; let c=cv.querySelector('.dg-cv');
-  if(!isC()){ if(c) c.remove(); cv.classList.remove('dungeon'); return; }
-  const d=D(); cv.classList.add('dungeon'); if(!c){ c=document.createElement('canvas'); c.className='dg-cv'; cv.insertBefore(c,cv.firstChild); }
-  c.width=d.cols*CV; c.height=d.rows*CV; const g=c.getContext('2d');
-  for(let j=0;j<d.rows;j++) for(let i=0;i<d.cols;i++){
-    const t=(d.tiles[j]||'')[i]||'0', x=i*CV, y=j*CV, h=((i*73856093)^(j*19349663))>>>0;
-    g.fillStyle=(TL.find(a=>a[0]===t)||TL[0])[2]; g.fillRect(x,y,CV,CV); if(t==='0') continue;
-    g.fillStyle='rgba('+((h&1)?'255,255,255':'0,0,0')+','+((h%7)/90)+')'; g.fillRect(x,y,CV,CV);
-    g.strokeStyle='rgba(0,0,0,.35)'; g.lineWidth=1.5; g.strokeRect(x+.5,y+.5,CV-1,CV-1);
-    if(t==='2'){ g.strokeStyle='rgba(0,0,0,.5)'; g.beginPath(); g.moveTo(x,y+16);g.lineTo(x+CV,y+16);g.moveTo(x,y+32);g.lineTo(x+CV,y+32);g.moveTo(x+24,y);g.lineTo(x+24,y+16);g.moveTo(x+12,y+16);g.lineTo(x+12,y+32);g.moveTo(x+36,y+16);g.lineTo(x+36,y+32);g.moveTo(x+24,y+32);g.lineTo(x+24,y+48);g.stroke(); }
-    else if(t==='3'){ g.fillStyle='#4a2c10'; g.fillRect(x+8,y+6,CV-16,CV-12); g.fillStyle='#d9b45a'; g.fillRect(x+CV-16,y+CV/2-2,4,4); }
-    else if(t==='4'){ g.strokeStyle='rgba(255,255,255,.35)'; g.beginPath(); for(let k=0;k<2;k++){ g.moveTo(x+4,y+16+k*18); g.quadraticCurveTo(x+14,y+8+k*18,x+24,y+16+k*18); g.quadraticCurveTo(x+34,y+24+k*18,x+44,y+16+k*18); } g.stroke(); }
-    else if(t==='5'){ g.strokeStyle='rgba(0,0,0,.5)'; g.beginPath(); for(let k=1;k<6;k++){ g.moveTo(x+4,y+k*8);g.lineTo(x+CV-4,y+k*8); } g.stroke(); }
-    else if(t==='6'){ g.fillStyle='#bfc3c8'; for(let a=0;a<3;a++) for(let b=0;b<3;b++){ const px=x+8+a*14, py=y+8+b*14; g.beginPath(); g.moveTo(px,py+10);g.lineTo(px+5,py);g.lineTo(px+10,py+10);g.fill(); } }
-    else if(t==='7'){ g.fillStyle='#ffb347'; g.beginPath(); g.arc(x+14+(h%20),y+14+((h>>3)%20),5,0,6.3); g.fill(); }
-  }
+  const cv=document.getElementById('mapa-canvas'); if(!cv) return; let c=cv.querySelector('.dg-cv'); const ov=document.getElementById('map-overlay');
+  if(!isC()){ if(c) c.remove(); cv.classList.remove('dungeon'); if(ov) ov.classList.remove('dg-free'); return; }
+  const d=D(); cv.classList.add('dungeon'); if(ov) ov.classList.add('dg-free');
+  if(!d._dgFree){ d._dgFree=1; try{ if(fogData().border){ fogData().border=false; _bSig=''; } }catch(e){} }   // sin nubes de borde: la mazmorra no tiene marco
+  if(!c){ c=document.createElement('canvas'); c.className='dg-cv'; cv.insertBefore(c,cv.firstChild); }
+  const S=Math.max(16,Math.min(64,Math.floor(6000/Math.max(d.cols,d.rows)))), K=S/48, W=d.cols, H=d.rows;
+  c.width=W*S; c.height=H*S; const g=c.getContext('2d'); g.clearRect(0,0,c.width,c.height);
+  const T=(i,j)=>(i<0||j<0||i>=W||j>=H)?'0':((d.tiles[j]||'')[i]||'0'), hash=(i,j)=>((i*73856093)^(j*19349663))>>>0;
+  /* cuadrícula tenue solo al editar: así se ve dónde dibujar, sin marco ni límite */
+  if(mapaEdit&&state.adminUnlocked){ g.strokeStyle='rgba(241,223,184,.07)'; g.lineWidth=1; g.beginPath(); for(let i=0;i<=W;i++){ g.moveTo(i*S+.5,0); g.lineTo(i*S+.5,H*S); } for(let j=0;j<=H;j++){ g.moveTo(0,j*S+.5); g.lineTo(W*S,j*S+.5); } g.stroke(); }
+  /* puntos de roca alrededor de lo construido (como el dibujo de referencia) */
+  const near=new Uint8Array(W*H);
+  for(let j=0;j<H;j++) for(let i=0;i<W;i++) if(T(i,j)!=='0') for(let b=-2;b<=2;b++) for(let a=-2;a<=2;a++){ const x=i+a,y=j+b; if(x<0||y<0||x>=W||y>=H) continue; const ring=Math.max(Math.abs(a),Math.abs(b)), v=ring===1?2:1; if(near[y*W+x]<v) near[y*W+x]=v; }
+  g.fillStyle='rgba(150,125,95,.5)';
+  for(let j=0;j<H;j++) for(let i=0;i<W;i++){ const n=near[j*W+i]; if(!n||T(i,j)!=='0') continue; let s=hash(i,j)||1; const cnt=n===2?11:4;
+    for(let k=0;k<cnt;k++){ s=(s*1664525+1013904223)>>>0; const rx=(s&1023)/1023; s=(s*1664525+1013904223)>>>0; const ry=(s&1023)/1023; s=(s*1664525+1013904223)>>>0; const r=(.5+((s&255)/255)*1.6)*Math.max(.8,K*1.2); g.fillRect(i*S+rx*S,j*S+ry*S,r,r); } }
+  /* suelos, agua, puertas… */
+  for(let j=0;j<H;j++) for(let i=0;i<W;i++){ const t=T(i,j); if(t==='0') continue; g.save(); g.translate(i*S,j*S); g.scale(K,K); drawTile(g,t,hash(i,j)); g.restore(); }
+  /* paredes: trazo grueso por cada borde de piso que da a la roca */
+  g.lineCap='square'; g.beginPath();
+  for(let j=0;j<H;j++) for(let i=0;i<W;i++){ const t=T(i,j); if(t==='0'||t==='2') continue; const x=i*S,y=j*S;
+    if(T(i,j-1)==='0'){ g.moveTo(x,y); g.lineTo(x+S,y); } if(T(i,j+1)==='0'){ g.moveTo(x,y+S); g.lineTo(x+S,y+S); }
+    if(T(i-1,j)==='0'){ g.moveTo(x,y); g.lineTo(x,y+S); } if(T(i+1,j)==='0'){ g.moveTo(x+S,y); g.lineTo(x+S,y+S); } }
+  g.strokeStyle='#050302'; g.lineWidth=Math.max(6,S*.34); g.stroke();       // borde oscuro
+  g.strokeStyle='#7d6a53'; g.lineWidth=Math.max(4,S*.22); g.stroke();       // cuerpo de la pared
+  g.strokeStyle='#a89274'; g.lineWidth=Math.max(1.5,S*.05); g.stroke();     // brillo
 }
 function cellAt(e){ const r=document.querySelector('#mapa-canvas .dg-cv').getBoundingClientRect(), d=D(); return [Math.floor((e.clientX-r.left)/r.width*d.cols),Math.floor((e.clientY-r.top)/r.height*d.rows)]; }
 function put(i,j){ const d=D(); if(i<0||j<0||i>=d.cols||j>=d.rows) return false; const row=d.tiles[j], ch=window.dgTool; if(row[i]===ch) return false; d.tiles[j]=row.slice(0,i)+ch+row.slice(i+1); return true; }
 function stroke(a,b){ const n=Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]),1); let ch=false; for(let s=0;s<=n;s++) ch=put(Math.round(a[0]+(b[0]-a[0])*s/n),Math.round(a[1]+(b[1]-a[1])*s/n))||ch; return ch; }
+/* el mapa crece solo hacia el lado donde dibujas: no hay borde ni límite */
+const GROW=12, MAXC=200;
+function grow(side){
+  const d=D(), oc=d.cols, or_=d.rows; let L=0,Tp=0,R=0,B=0;
+  if(side==='l') L=GROW; else if(side==='t') Tp=GROW; else if(side==='r') R=GROW; else B=GROW;
+  if(oc+L+R>MAXC||or_+Tp+B>MAXC) return [0,0];
+  const nc=oc+L+R, nr=or_+Tp+B, z='0'.repeat(nc), tiles=[];
+  for(let j=0;j<Tp;j++) tiles.push(z); (d.tiles||[]).forEach(row=>tiles.push('0'.repeat(L)+row+'0'.repeat(R))); for(let j=0;j<B;j++) tiles.push(z);
+  d.tiles=tiles; d.cols=nc; d.rows=nr;
+  d.places.forEach(p=>{ p.x=(p.x*oc+L*100)/nc; p.y=(p.y*or_+Tp*100)/nr; });
+  _mv.tx-=L*100*_mv.z; _mv.ty-=Tp*100*_mv.z; undo.length=0;
+  try{ _fogCache={sig:'',list:[]}; _bSig=''; }catch(e){}
+  mapaApplySize(); try{ mapaApply(); }catch(e){} return [L,Tp];
+}
+function growFor(a,b){
+  if(window.dgTool==='0') return [a,b];
+  for(let n=0;n<8;n++){ const d=D(); let side=null; if(b[0]<2) side='l'; else if(b[1]<2) side='t'; else if(b[0]>=d.cols-2) side='r'; else if(b[1]>=d.rows-2) side='b'; if(!side) break;
+    const o=grow(side); if(!o[0]&&!o[1]&&(side==='l'||side==='t')) break; a=[a[0]+o[0],a[1]+o[1]]; b=[b[0]+o[0],b[1]+o[1]]; if(side==='r'||side==='b'){ if(D().cols>=MAXC||D().rows>=MAXC) break; } }
+  try{ renderMapa(); }catch(e){}
+  return [a,b];
+}
 function bindPaint(){
   const st=document.querySelector('#map-overlay .mo-stage'); if(!st||st._dg) return; st._dg=1;
   st.addEventListener('pointerdown',e=>{
     if(!window.dgTool||!isC()||!mapaEdit||e.target.closest('button')||(e.pointerType==='mouse'&&e.button!==0)) return;
     e.stopImmediatePropagation(); e.preventDefault(); undo.push(D().tiles.slice()); if(undo.length>40) undo.shift();
-    let last=cellAt(e); stroke(last,last); dgDraw(); try{ st.setPointerCapture(e.pointerId); }catch(_){}
-    const mv=ev=>{ const c=cellAt(ev); if(stroke(last,c)) dgDraw(); last=c; };
+    let last=cellAt(e), cur=last; const g0=growFor(last,cur); last=g0[0]; cur=g0[1]; stroke(last,cur); last=cur; dgDraw(); try{ st.setPointerCapture(e.pointerId); }catch(_){}
+    const mv=ev=>{ let c=cellAt(ev), l=last; const need=window.dgTool!=='0'&&(c[0]<2||c[1]<2||c[0]>=D().cols-2||c[1]>=D().rows-2); if(need){ const r=growFor(l,c); l=r[0]; c=r[1]; } const ch=stroke(l,c); if(ch||need) dgDraw(); last=c; };
     const up=()=>{ st.removeEventListener('pointermove',mv); st.removeEventListener('pointerup',up); st.removeEventListener('pointercancel',up); save(); };
     st.addEventListener('pointermove',mv); st.addEventListener('pointerup',up); st.addEventListener('pointercancel',up);
   },true);
 }
+const _ma0=mapaApply;
+mapaApply=function(){
+  if(!isC()) return _ma0.apply(this,arguments);
+  const st=document.querySelector('#map-overlay .mo-stage'), pan=document.getElementById('mo-pan'); if(!st||!pan) return;
+  const sw=st.clientWidth, sh=st.clientHeight, z=Math.min(1.8,Math.max(.12,_mv.z)), K=90; _mv.z=z;
+  _mv.tx=Math.min(sw-K,Math.max(K-MAPW*z,_mv.tx)); _mv.ty=Math.min(sh-K,Math.max(K-MAPH*z,_mv.ty));      // se puede desplazar mucho más allá de lo dibujado
+  pan.style.transform='translate3d('+_mv.tx+'px,'+_mv.ty+'px,0) scale('+z+')';
+};
 function bar(){
   const ov=document.getElementById('map-overlay'); let b=document.getElementById('dg-bar');
   if(!(ov&&ov.classList.contains('show')&&state.adminUnlocked&&mapaEdit&&isC())){ if(b) b.remove(); window.dgTool=null; return; }
@@ -13633,8 +13688,8 @@ setInterval(mpRegenTick,250);
 <style>
 /* ===== Inventario: poderes equipados con MP y cooldown ===== */
 .ipw-block{margin:4px 0 14px;}
-.ipw-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:10px 0 14px;}
-.ipw,.ipw-empty{width:58px;height:58px;border-radius:15px;flex:0 0 auto;}
+.ipw-row{display:flex;gap:clamp(6px,2vw,12px);justify-content:center;flex-wrap:nowrap;margin:10px 0 14px;}
+.ipw,.ipw-empty{width:auto;height:auto;flex:1 1 0;max-width:58px;aspect-ratio:1/1;border-radius:15px;}
 .ipw{--e:100;position:relative;padding:0;border:0;background:var(--gold-dim);cursor:pointer;transition:transform .15s,background .2s;-webkit-tap-highlight-color:transparent;touch-action:manipulation;color:inherit;}
 .ipw.cd{background:conic-gradient(var(--gold-bright) calc(var(--e)*1%),var(--hairline) 0);}
 .ipw .ipw-art{position:absolute;inset:3px;border-radius:12px;overflow:hidden;background:var(--ink-2);display:flex;align-items:center;justify-content:center;color:var(--text-low);}
@@ -13792,7 +13847,15 @@ setInterval(invPwTick,200);
 #boss-dock.min .bd-chev svg{transform:rotate(180deg)}
 #boss-dock .boss-wrap{margin-top:8px}
 .bd-desc{font-size:12.5px;line-height:1.4;color:var(--text-mid);max-height:64px;overflow:auto}
-#boss-dock.min .bd-desc,#boss-dock.min .boss-row{display:none}
+#boss-dock.min .bd-desc,#boss-dock.min .boss-row,#boss-dock.min .bd-foe{display:none}
+.bd-foe{margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.12);display:flex;flex-direction:column;gap:6px}
+.bd-foe-h{font:700 10.5px var(--font-body);letter-spacing:1.4px;text-transform:uppercase;color:#ff9d94}
+.bd-foe-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bd-foe select,.bd-foe input{background:var(--ink-2);border:1px solid var(--hairline);border-radius:8px;color:var(--text-hi);font:600 12.5px var(--font-body);padding:5px 8px;min-width:0}
+.bd-foe input{width:72px}
+.bd-foe label{font-size:12px;color:var(--text-mid);display:flex;align-items:center;gap:6px}
+.bd-foe-n{font-size:12.5px;color:#ffd6d1}
+.boss-foe{border-color:#a3306f!important;color:#ffb3d6!important}
 #boss-dock.min .boss-wrap{margin-top:6px}
 #boss-dock.min{padding-bottom:8px}
 .boss-fight{border-color:#a3306f!important;color:#ffb3d6!important}
@@ -13827,9 +13890,30 @@ function renderDock(){
   const bar=hasHp?`<div class="boss-bar ${dead?'dead':''}"><div class="boss-ghost" style="width:${p}%"></div><div class="boss-fill" style="width:${p}%"></div><span class="boss-txt">${cur} / ${m.bossHp}</span></div>`:'';
   const atk=hasHp?`<div class="boss-atk">${state.players.map(pl=>`<button class="boss-hit" ${dead?'disabled':''} onclick="event.stopPropagation();bossAttack('${m.id}','${pl.id}')" title="Atacar con ${esc(pl.name)}"><b>${esc(pl.name)}</b><i>-${totalDamage(pl.id)}</i></button>`).join('')}</div>`:'';
   const mus=m.sonarJefe?`<button class="bd-btn boss-music ${hold?'on':''}" onclick="bossMusicToggle()" aria-label="Música del jefe" title="Música del jefe (prender / apagar)">${NOTE}</button>`:'';
+  const mon=m.bossMonId?state.monsters.find(x=>x.id===m.bossMonId):null, fdmg=(m.bossDmg!=null)?m.bossDmg:(mon?(mon.damage||0):0), fmode=state.bossTgtMode||'sel';
+  const foe=`<div class="bd-foe"><div class="bd-foe-h">El jefe ataca</div><div class="bd-foe-r"><select onchange="bossTgtMode(this.value)" aria-label="A quién ataca"><option value="sel" ${fmode==='sel'?'selected':''}>Jugador elegido en Inventario</option><option value="last" ${fmode==='last'?'selected':''}>Último que lo atacó</option></select><b class="bd-foe-n" id="bd-foe-n"></b></div><div class="bd-foe-r"><label>Daño <input type="number" min="0" inputmode="numeric" id="bd-dmg" value="${fdmg}" onchange="bossSetDmg('${m.id}',this.value)" onclick="event.stopPropagation()"></label><button class="boss-hit boss-foe" onclick="event.stopPropagation();bossFoeHit('${m.id}')">Atacar</button></div></div>`;
   d.innerHTML=`<div class="bd-head"><span class="bd-skull">☠</span><b class="bd-name">${esc(m.name)}</b><span class="bd-sp"></span>${mus}<button class="bd-btn bd-chev" onclick="bossDockMin()" aria-label="${min?'Agrandar':'Ocultar'} panel" title="${min?'Agrandar':'Ocultar'}">${CHEV}</button><button class="bd-btn" onclick="bossDeactivate()" aria-label="Retirar jefe" title="Retirar jefe del panel">×</button></div>
-  <div class="boss-wrap" data-id="${m.id}">${bar}<div class="bd-desc">${esc(m.desc)||'Sin descripción.'}</div><div class="boss-row">${atk}</div></div>`;
+  <div class="boss-wrap" data-id="${m.id}">${bar}<div class="bd-desc">${esc(m.desc)||'Sin descripción.'}</div><div class="boss-row">${atk}</div>${foe}</div>`;
+  paintFoe();
 }
+function foeTarget(){
+  const mode=state.bossTgtMode||'sel';
+  let pid=(mode==='last')?state.bossLastPid:state.activeCharacter;
+  if(!pid||!state.players.some(p=>p.id===pid)) pid=state.activeCharacter||(state.players[0]||{}).id;
+  return pid;
+}
+function paintFoe(){ const e=document.getElementById('bd-foe-n'); if(!e) return; const pl=state.players.find(p=>p.id===foeTarget()); e.textContent=pl?'→ '+pl.name:''; }
+setInterval(()=>{ try{ if(typeof state!=='undefined'&&state) paintFoe(); }catch(e){} },400);
+window.bossTgtMode=function(v){ state.bossTgtMode=v; save(); paintFoe(); };
+window.bossSetDmg=function(id,v){ const m=state.missions.find(x=>x.id===id); if(!m) return; m.bossDmg=Math.max(0,parseInt(v)||0); save(); };
+window.bossFoeHit=function(id){
+  const m=state.missions.find(x=>x.id===id); if(!m) return;
+  const inp=document.getElementById('bd-dmg'), dmg=Math.max(0,parseInt(inp&&inp.value)||0); m.bossDmg=dmg;
+  const pid=foeTarget(), pl=state.players.find(p=>p.id===pid); if(!pl) return;
+  const v=vitalsOf(pid), ab=(typeof fxAbsorb==='function')?fxAbsorb(pid,dmg):{abs:0,rest:dmg};
+  state.vitals[pid].hp=Math.max(0,v.hp-ab.rest); save();
+  toast(m.name+' hizo '+dmg+' de daño a '+pl.name+(ab.abs?' · el escudo absorbió '+ab.abs:'')+(state.vitals[pid].hp<=0?' · ¡Cayó!':''));
+};
 window.bossDockMin=function(){ state.bossDockMin=!state.bossDockMin; save(); renderDock(); };
 window.bossActivate=function(id){ state.activeBossId=id; save(); renderDock(); if(currentSection==='misiones') renderMisiones(); };
 window.bossDeactivate=function(){
@@ -13848,6 +13932,7 @@ window.bossMusicToggle=function(id){
 function releaseAfterEnd(){ if(hold){ hold=false; setTimeout(()=>resumeAmbient(2500),1500); } paintMusicBtns(); }
 const _ba=window.bossAttack;
 window.bossAttack=function(id,pid){
+  if(pid) state.bossLastPid=pid;                 // último jugador que atacó al jefe
   const r=_ba.apply(this,arguments);
   const m=state.missions.find(x=>x.id===id);
   if(m&&m.bossHp>0&&m.bossCur<=0&&state.activeBossId===id) releaseAfterEnd();
@@ -14091,11 +14176,11 @@ function tick(){
 setInterval(tick,150);
 
 /* ===== Habilidades usadas en Inventario: bajan vida al jefe activo ===== */
-window.bossHitWith=function(dmg){
+window.bossHitWith=function(dmg,pid){
   const m=state.missions.find(x=>x.id===state.activeBossId);
   if(!m||m.type!=='jefe'||!(m.bossHp>0)||m.completed||(m.bossCur!=null&&m.bossCur<=0)||!(dmg>0)) return false;
   const _td=totalDamage; totalDamage=function(){ return dmg; };
-  try{ window.bossAttack(m.id,(state.players[0]||{}).id); } finally{ totalDamage=_td; }
+  try{ window.bossAttack(m.id,pid||(state.players[0]||{}).id); } finally{ totalDamage=_td; }
   return true;
 };
 const _ipu=invPwUse;
@@ -14104,7 +14189,7 @@ invPwUse=function(el){
   const r=_ipu.apply(this,arguments);
   if(w && w.dmg>0 && !wasCd && pwCdLeft(pid,kind,id)>0){
     const F=state.fight, inFight=F&&F.pl&&F.pl.includes(pid)&&F.mons.find(q=>q.uid===F.target&&!q.dead);
-    if(!inFight) window.bossHitWith(w.dmg);
+    if(!inFight) window.bossHitWith(w.dmg,pid);
   }
   return r;
 };
@@ -14112,9 +14197,11 @@ invPwUse=function(el){
 </script>
 <style>
 /* ===== El panel de misiones principales sigue el alto real de la barra superior (con o sin panel de jefe) ===== */
+/* las tarjetas no se encogen dentro del panel (antes se recortaban y no había scroll) */
+.mp-band>.mp-card{flex:0 0 auto}
 #mis-tracker{top:calc(var(--tbh,66px) + 30%)}
 @media(min-width:1200px){
-  #sec-misiones.active:has(.mp-band) > .mp-band{top:calc(var(--tbh,66px) + 16px)!important;max-height:calc(100dvh - var(--tbh,66px) - 36px)!important;overflow-y:auto!important}
+  #sec-misiones.active:has(.mp-band) > .mp-band{top:calc(var(--tbh,66px) + 16px)!important;max-height:calc(var(--vhc,100dvh) - var(--tbh,66px) - 36px)!important;overflow-y:auto!important}
 }
 @media(min-width:1050px) and (max-width:1199px){
   #sec-misiones.active:has(.mp-band) > .mp-band{top:calc(var(--tbh,66px) + 16px)}
@@ -14126,10 +14213,19 @@ function sync(){
   const tb=document.getElementById('topbar'), c=document.getElementById('content'); if(!tb||!c) return;
   const w=c.offsetWidth, z=(w>0?c.getBoundingClientRect().width/w:1)||1;      // el contenido puede ir con zoom
   document.documentElement.style.setProperty('--tbh',Math.round(tb.getBoundingClientRect().height/z)+'px');
+  document.documentElement.style.setProperty('--vhc',Math.round(window.innerHeight/z)+'px');
 }
 const tb=document.getElementById('topbar');
 if(tb && window.ResizeObserver) new ResizeObserver(sync).observe(tb);
 window.addEventListener('resize',sync); setInterval(sync,1000); sync();
+})();
+</script>
+<script>
+/* capacidad del inventario = 15 + 3 por cada nivel del Libro (también en partidas ya empezadas) */
+(function(){
+  const fix=()=>{ if(typeof state!=='undefined'&&state&&state.inventory){ const c=15+3*(state.bookLevel||0); if(state.inventory.capacity!==c){ state.inventory.capacity=c; try{ save(); }catch(e){} } } };
+  const _g=goTo; goTo=function(){ fix(); return _g.apply(this,arguments); };
+  setInterval(fix,2000); fix();
 })();
 </script>
 </body>
