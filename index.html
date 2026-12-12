@@ -14110,5 +14110,27 @@ invPwUse=function(el){
 };
 })();
 </script>
+<style>
+/* ===== El panel de misiones principales sigue el alto real de la barra superior (con o sin panel de jefe) ===== */
+#mis-tracker{top:calc(var(--tbh,66px) + 30%)}
+@media(min-width:1200px){
+  #sec-misiones.active:has(.mp-band) > .mp-band{top:calc(var(--tbh,66px) + 16px)!important;max-height:calc(100dvh - var(--tbh,66px) - 36px)!important;overflow-y:auto!important}
+}
+@media(min-width:1050px) and (max-width:1199px){
+  #sec-misiones.active:has(.mp-band) > .mp-band{top:calc(var(--tbh,66px) + 16px)}
+}
+</style>
+<script>
+(function(){
+function sync(){
+  const tb=document.getElementById('topbar'), c=document.getElementById('content'); if(!tb||!c) return;
+  const w=c.offsetWidth, z=(w>0?c.getBoundingClientRect().width/w:1)||1;      // el contenido puede ir con zoom
+  document.documentElement.style.setProperty('--tbh',Math.round(tb.getBoundingClientRect().height/z)+'px');
+}
+const tb=document.getElementById('topbar');
+if(tb && window.ResizeObserver) new ResizeObserver(sync).observe(tb);
+window.addEventListener('resize',sync); setInterval(sync,1000); sync();
+})();
+</script>
 </body>
 </html>
