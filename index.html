@@ -7807,15 +7807,16 @@ function bagXp(){ state.expBag = state.expBag || {xp:0}; return state.expBag; }
 // Suma Exp a un jugador y sube de nivel las veces que corresponda. Devuelve cuántos niveles subió.
 function giveExpToPlayer(pid, amount){
   const px = pxpOf(pid); let ups = 0;
-  const _lv0 = px.level, _xp0 = px.xp;
+  const _lv0 = px.level, _xp0 = px.xp; const gainLv = [];
+  if(px.peak==null || px.peak<px.level) px.peak = px.level;      // nivel más alto alcanzado
   px.xp += amount;
   while(true){
     const need = levelNeed(px.level);
     if(need==null){ px.xp = 0; break; }                 // nivel máximo
     if(px.xp < need) break;
-    px.xp -= need; px.level++; px.pts++; ups++;
+    px.xp -= need; px.level++; ups++; if(px.level>px.peak){ px.peak=px.level; px.pts++; gainLv.push(px.level); }   // si ya lo había alcanzado antes, no da punto otra vez
   }
-  if(ups>0){ const pl=state.players.find(p=>p.id===pid); queueLevelUp({pid, name:pl?pl.name:pid, color:pl&&pl.color, from:_lv0, to:px.level, xp0:_xp0, xpEnd:px.xp, pts:ups}); }
+  if(ups>0){ const pl=state.players.find(p=>p.id===pid); queueLevelUp({pid, name:pl?pl.name:pid, color:pl&&pl.color, from:_lv0, to:px.level, xp0:_xp0, xpEnd:px.xp, pts:gainLv.length, gainLv}); }
   return ups;
 }
 function rollMonsterExp(m){
@@ -8672,7 +8673,7 @@ function mapaTap(id){
   openModal(`<div class="pl-sheet">
     <div class="big ${p.discovered?'':'hid'}">${p.img?`<img src="${imgSrc(p.img)}" alt="">`:`<div style="width:90px;height:90px;color:var(--gold-bright)">${PIN_SVG}</div>`}</div>
     <h3>${esc(p.name)}</h3>
-    <div class="st">${p.discovered?(p.gem?GEM_SVG+' Conectado por teletransporte':'Descubierto · sin conexión de teletransporte'):'Sin descubrir'}</div>
+    <div class="bdf-st">${p.discovered?(p.gem?GEM_SVG+' Conectado por teletransporte':'Descubierto · sin conexión de teletransporte'):'Sin descubrir'}</div>
     <div class="pl-actions">${link}
       ${adm?`<div class="row2"><button class="btn" onclick="mapaDiscover('${id}')">${p.discovered?'Ocultar':'Descubrir'}</button><button class="btn" onclick="mapaToggleGem('${id}')">${p.gem?'Quitar gema':'Dar gema'}</button></div>
       <div class="row2"><button class="btn" onclick="openPlaceEdit('${id}')">Editar</button><button class="btn danger" style="color:#ff9d94" onclick="mapaDelete('${id}')">Eliminar</button></div>`:''}
@@ -9883,7 +9884,7 @@ function showLevelUp(ev){
           setW(100,900); await sleep(960);                         // la barra se llena
           bar.classList.add('flash'); setTimeout(()=>bar.classList.remove('flash'),520);
           num.textContent=lv+1; num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop');
-          got++; const pip=document.createElement('span'); pip.className='lv-pip'; pips.appendChild(pip); ptsn.textContent='+'+got;   // un punto por nivel, uno a uno
+          if(!ev.gainLv || ev.gainLv.includes(lv+1)){ got++; const pip=document.createElement('span'); pip.className='lv-pip'; pips.appendChild(pip); ptsn.textContent='+'+got; }   // un punto por nivel, uno a uno
           setW(0,0); void fill.offsetWidth; await sleep(520);
         }
         setW(pct(ev.xpEnd,ev.to),800); await sleep(1900);          // llena hasta donde quedó
@@ -13775,6 +13776,339 @@ setInterval(invPwTick,200);
     return r;
   };
 }
+</script>
+<style>
+/* ===== Panel fijo del jefe (arriba, visible en todas las secciones) ===== */
+#topbar{flex-wrap:wrap}
+#topbar:has(#boss-dock){flex-wrap:wrap!important;row-gap:8px}
+#boss-dock{flex:0 0 100%;width:100%;box-sizing:border-box;order:10;margin-top:-2px;border:1px solid #6b2b27;border-radius:12px;padding:8px 12px 10px;background:linear-gradient(180deg,rgba(92,28,24,.55),rgba(30,10,8,.75));box-shadow:0 0 22px rgba(210,58,46,.18),inset 0 0 0 1px rgba(255,255,255,.03)}
+.bd-head{display:flex;align-items:center;gap:8px}
+.bd-skull{font-size:15px;color:#ff8f86}
+.bd-name{font:700 14px var(--font-body);letter-spacing:.6px;color:#ffd6d1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bd-sp{flex:1}
+.bd-btn{flex:none;width:32px;height:30px;display:inline-flex;align-items:center;justify-content:center;background:none;border:1px solid var(--hairline);border-radius:8px;color:var(--text-mid);cursor:pointer;font-size:18px;line-height:1}
+.bd-btn:hover{border-color:var(--gold-dim);color:var(--gold-bright)}
+.bd-btn svg{width:16px;height:16px;transition:transform .25s}
+#boss-dock.min .bd-chev svg{transform:rotate(180deg)}
+#boss-dock .boss-wrap{margin-top:8px}
+.bd-desc{font-size:12.5px;line-height:1.4;color:var(--text-mid);max-height:64px;overflow:auto}
+#boss-dock.min .bd-desc,#boss-dock.min .boss-row{display:none}
+#boss-dock.min .boss-wrap{margin-top:6px}
+#boss-dock.min{padding-bottom:8px}
+.boss-fight{border-color:#a3306f!important;color:#ffb3d6!important}
+@media(max-width:640px){#boss-dock{padding:6px 10px 8px}.bd-name{font-size:13px}}
+</style>
+<script>
+/* ===== Panel del jefe: arriba, con música, vida, descripción y ataque ===== */
+(function(){
+const NOTE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
+const CHEV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+let hold=false;   // true = la música del jefe manda: ninguna sección la cambia
+const pctOf=m=>{ const mx=m.bossHp||0; return mx?Math.max(0,Math.min(100,Math.round((m.bossCur==null?mx:m.bossCur)/mx*100))):0; };
+function activeBoss(){ const id=state&&state.activeBossId; const m=id&&state.missions.find(x=>x.id===id); return (m&&m.type==='jefe'&&!m.completed)?m:null; }
+function resumeAmbient(ms){ playBgMusicCategory((typeof currentSection!=='undefined'&&currentSection==='negocios')?'tienda':bgMusicUserChoice,{crossfadeMs:ms||2200}); }
+function paintMusicBtns(){ document.querySelectorAll('.boss-music').forEach(b=>b.classList.toggle('on',hold)); }
+
+/* la música del jefe no se cambia al ir a otra sección */
+const _pbm=playBgMusicCategory;
+playBgMusicCategory=function(cat){ if(hold && cat!=='jefes') return; return _pbm.apply(this,arguments); };
+/* elegir música a mano (botón de arriba) sí la reemplaza */
+const _smm=setManualMusic;
+setManualMusic=function(){ if(hold){ hold=false; paintMusicBtns(); } return _smm.apply(this,arguments); };
+
+function renderDock(){
+  const tb=document.getElementById('topbar'); if(!tb) return;
+  let d=document.getElementById('boss-dock'); const m=(typeof state!=='undefined'&&state)?activeBoss():null;
+  if(!m){ if(d) d.remove(); return; }
+  if(!d){ d=document.createElement('div'); d.id='boss-dock'; tb.appendChild(d); }
+  const hasHp=m.bossHp>0; if(hasHp&&m.bossCur==null) m.bossCur=m.bossHp;
+  const cur=hasHp?m.bossCur:0, p=hasHp?pctOf(m):0, dead=hasHp&&cur<=0, min=!!state.bossDockMin;
+  d.className='bd'+(min?' min':'');
+  const bar=hasHp?`<div class="boss-bar ${dead?'dead':''}"><div class="boss-ghost" style="width:${p}%"></div><div class="boss-fill" style="width:${p}%"></div><span class="boss-txt">${cur} / ${m.bossHp}</span></div>`:'';
+  const atk=hasHp?`<div class="boss-atk">${state.players.map(pl=>`<button class="boss-hit" ${dead?'disabled':''} onclick="event.stopPropagation();bossAttack('${m.id}','${pl.id}')" title="Atacar con ${esc(pl.name)}"><b>${esc(pl.name)}</b><i>-${totalDamage(pl.id)}</i></button>`).join('')}</div>`:'';
+  const mus=m.sonarJefe?`<button class="bd-btn boss-music ${hold?'on':''}" onclick="bossMusicToggle()" aria-label="Música del jefe" title="Música del jefe (prender / apagar)">${NOTE}</button>`:'';
+  d.innerHTML=`<div class="bd-head"><span class="bd-skull">☠</span><b class="bd-name">${esc(m.name)}</b><span class="bd-sp"></span>${mus}<button class="bd-btn bd-chev" onclick="bossDockMin()" aria-label="${min?'Agrandar':'Ocultar'} panel" title="${min?'Agrandar':'Ocultar'}">${CHEV}</button><button class="bd-btn" onclick="bossDeactivate()" aria-label="Retirar jefe" title="Retirar jefe del panel">×</button></div>
+  <div class="boss-wrap" data-id="${m.id}">${bar}<div class="bd-desc">${esc(m.desc)||'Sin descripción.'}</div><div class="boss-row">${atk}</div></div>`;
+}
+window.bossDockMin=function(){ state.bossDockMin=!state.bossDockMin; save(); renderDock(); };
+window.bossActivate=function(id){ state.activeBossId=id; save(); renderDock(); if(currentSection==='misiones') renderMisiones(); };
+window.bossDeactivate=function(){
+  if(hold){ hold=false; resumeAmbient(); }
+  state.activeBossId=null; save(); renderDock(); paintMusicBtns();
+  if(currentSection==='misiones') renderMisiones();
+};
+/* música: el botón de la tarjeta activa el panel; el del panel la prende/apaga */
+window.bossMusicToggle=function(id){
+  if(id && state.activeBossId!==id){ state.activeBossId=id; save(); renderDock(); }
+  if(hold){ hold=false; resumeAmbient(); paintMusicBtns(); return; }
+  if(!getSelectedTracks('jefes').length){ toast('No hay música de Jefes elegida en la configuración de audio',true); return; }
+  hold=true; playBgMusicCategory('jefes',{crossfadeMs:2500}); paintMusicBtns();
+};
+/* al morir el jefe o completarse la misión: se suelta la música y vuelve la ambiental */
+function releaseAfterEnd(){ if(hold){ hold=false; setTimeout(()=>resumeAmbient(2500),1500); } paintMusicBtns(); }
+const _ba=window.bossAttack;
+window.bossAttack=function(id,pid){
+  const r=_ba.apply(this,arguments);
+  const m=state.missions.find(x=>x.id===id);
+  if(m&&m.bossHp>0&&m.bossCur<=0&&state.activeBossId===id) releaseAfterEnd();
+  return r;
+};
+const _tmc2=toggleMissionComplete;
+toggleMissionComplete=function(id){
+  const r=_tmc2.apply(this,arguments);
+  const m=state.missions.find(x=>x.id===id);
+  if(m&&m.type==='jefe'&&m.completed&&state.activeBossId===id){ state.activeBossId=null; save(); releaseAfterEnd(); }
+  renderDock(); return r;
+};
+/* botones nuevos en la tarjeta de la misión */
+const _mc4=missionCardHtml;
+missionCardHtml=function(m){
+  let h=_mc4.apply(this,arguments);
+  if(m.type!=='jefe') return h;
+  h=h.replace('bossMusicToggle()',"bossMusicToggle('"+m.id+"')");
+  if(m.bossHp>0 && !m.completed){
+    const on=state.activeBossId===m.id;
+    h=h.replace('<div class="boss-row">','<div class="boss-row"><button class="boss-hit boss-fight" '+(on?'disabled':'')+' onclick="event.stopPropagation();bossActivate(\''+m.id+'\')">'+(on?'En combate':'Combatir')+'</button>');
+  }
+  return h;
+};
+/* repintar el panel al cambiar de sección, al entrar a una partida y al editar misiones */
+const _goTo4=goTo; goTo=function(){ const r=_goTo4.apply(this,arguments); renderDock(); return r; };
+const _rm4=renderMisiones; renderMisiones=function(){ const r=_rm4.apply(this,arguments); renderDock(); return r; };
+const _rmm=returnToMainMenu; returnToMainMenu=function(){ hold=false; const d=document.getElementById('boss-dock'); if(d) d.remove(); return _rmm.apply(this,arguments); };
+})();
+</script>
+<style>
+/* ===== Derrota ante un jefe (recapitulación por pasos, como el fin de episodio) ===== */
+.bdf-btn{margin-top:12px;width:100%}
+#bdf{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0);display:flex;flex-direction:column;align-items:center;text-align:center;padding:20px;overflow-y:auto;-webkit-overflow-scrolling:touch;cursor:pointer;user-select:none;transition:background 1.4s ease}
+#bdf.on{background:rgba(2,0,0,.97)}
+#bdf .bdf-st{width:min(94vw,560px);margin:auto;animation:bdfIn .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes bdfIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.bdf-title{font:800 clamp(44px,13vw,120px)/1 var(--font-display,var(--font-body));letter-spacing:.18em;padding-left:.18em;color:#b3261e;text-shadow:0 0 28px rgba(210,40,30,.6),0 0 80px rgba(140,10,10,.6);animation:bdfTitle 2.2s cubic-bezier(.2,.8,.2,1) both}
+@keyframes bdfTitle{0%{opacity:0;transform:scale(1.3);filter:blur(12px)}60%{opacity:1}100%{opacity:1;transform:scale(1);filter:none}}
+.bdf-sub{font-size:16px;color:#e8c9c5;margin:0 0 18px;letter-spacing:.4px}
+.bdf-h{font:700 26px var(--font-display,var(--font-body));color:#ff8f86;letter-spacing:2px;margin-bottom:14px}
+.bdf-big{font:800 clamp(54px,16vw,96px)/1 var(--font-display,var(--font-body));color:#fff;text-shadow:0 0 24px rgba(210,58,46,.55);margin:6px 0 10px}
+.bdf-sev{display:inline-block;margin:10px 0 0;padding:4px 14px;border-radius:999px;border:1px solid #8a2a24;background:rgba(140,30,24,.3);color:#ffb3ab;font:700 12px var(--font-body);letter-spacing:.9px;text-transform:uppercase;opacity:0;animation:bdfIn .6s ease 2s both}
+.bdf-hp{position:relative;height:20px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid #5c2b28;overflow:hidden;margin:14px auto 0}
+.bdf-hp .g{position:absolute;left:0;top:0;bottom:0;width:100%;background:rgba(255,235,235,.5)}
+.bdf-hp .f{position:absolute;left:0;top:0;bottom:0;width:100%;background:linear-gradient(90deg,#d23a2e,#a3306f 55%,#6a2fb0);transition:width 2s cubic-bezier(.3,.7,.2,1) .5s}
+.bdf-hp .f.hit{animation:bdfBlink .6s steps(1) 2.4s 1}
+@keyframes bdfBlink{0%{filter:brightness(2.4)}50%{filter:brightness(.6)}100%{filter:none}}
+.bdf-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0}
+.bdf-box{background:rgba(40,12,10,.6);border:1px solid #4a1d1a;border-radius:16px;padding:16px 12px;animation:bdfIn .6s ease both}
+.bdf-box:nth-child(2){animation-delay:.15s}.bdf-box:nth-child(3){animation-delay:.3s}.bdf-box:nth-child(4){animation-delay:.45s}
+.bdf-box .lbl{font-size:11px;color:#cdb3af;text-transform:uppercase;letter-spacing:.7px;margin-bottom:6px}
+.bdf-box .val{font:800 34px var(--font-display,var(--font-body));color:#ff8f86}
+.bdf-box .val.z{color:#9a8a87}
+.bdf-pn{font:800 28px var(--font-display,var(--font-body));color:#fff;letter-spacing:1px}
+.bdf-lv{display:flex;align-items:center;justify-content:center;gap:14px;margin:8px 0 16px;font:800 24px var(--font-display,var(--font-body))}
+.bdf-lv .a{color:#f2d27a}
+.bdf-lv .ar{color:#ff8f86;font-size:20px;opacity:0;animation:bdfIn .5s ease 1.8s both}
+.bdf-lv .b{color:#ff8f86;opacity:0;animation:bdfIn .6s ease 2.1s both}
+.bdf-lv.same .b,.bdf-lv.same .ar{display:none}
+.bdf-lv.drop .a{animation:bdfFall .7s ease 1.8s both}
+@keyframes bdfFall{to{opacity:.35;transform:translateY(8px) scale(.85);text-decoration:line-through}}
+.bdf-row{margin-top:12px;text-align:left}
+.bdf-lbl{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#cdb3af;letter-spacing:.4px;margin-bottom:4px}
+.bdf-lbl em{font-style:normal;color:#ff8f86;font-weight:700}
+.bdf-bar{position:relative;height:14px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
+.bdf-bar .g{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:rgba(255,120,110,.8);animation:bdfGhost 1s ease 2.2s both}
+@keyframes bdfGhost{0%,60%{opacity:1}100%{opacity:.0}}
+.bdf-bar .f{position:absolute;left:0;top:0;bottom:0;border-radius:999px;width:var(--from);transition:width 1.8s cubic-bezier(.3,.7,.2,1) .6s}
+.bdf-bar .f.xp{background:linear-gradient(90deg,#d9a23a,#f2d27a)}
+.bdf-bar .f.pt{background:linear-gradient(90deg,#3a8fd9,#7ac3f2)}
+.bdf-bar .f.af{background:linear-gradient(90deg,#8a3ad9,#c47af2)}
+.bdf-bar.hit{animation:bdfShake .45s ease 2s 1}
+@keyframes bdfShake{0%,100%{transform:none}25%{transform:translateX(-4px)}60%{transform:translateX(4px)}}
+.bdf-hint{color:#a08c88;font-size:11px;letter-spacing:2px;text-transform:uppercase;margin-top:22px;opacity:0;animation:bdfIn .7s ease 1.4s both,bdfPulse 2.2s ease-in-out 2.4s infinite}
+@keyframes bdfPulse{0%,100%{opacity:.45}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){#bdf *{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important;transition-delay:0s!important}}
+</style>
+<script>
+/* ===== Botón Derrota: DERROTA → daño al jefe → daño total recibido → cada jugador (toca para avanzar) ===== */
+(function(){
+const needOf=lv=>{ const n=levelNeed(lv); if(n!=null) return n; const t=state.levelTable||[]; const last=t.length?t[t.length-1].need:0; return last||100; };
+/* Castigo según el % de vida que le quitaste al jefe (menos daño = más castigo) */
+function tier(d,hasHp){
+  if(!hasHp) return {f:.35,name:'Moderado'};
+  if(d>=75) return {f:.05,name:'Casi nulo'};
+  if(d>=50) return {f:.15,name:'Leve'};
+  if(d>=25) return {f:.35,name:'Moderado'};
+  if(d>=5)  return {f:.6, name:'Fuerte'};
+  return {f:1,name:'Severo'};
+}
+function dmgPct(m){ if(!(m.bossHp>0)) return 0; const cur=m.bossCur==null?m.bossHp:m.bossCur; return Math.max(0,Math.min(100,Math.round((m.bossHp-cur)/m.bossHp*100))); }
+const snap=pid=>{ const px=pxpOf(pid), s=(typeof spOf==='function')?spOf(pid):null; return {lv:px.level,xp:px.xp,need:needOf(px.level),pts:px.pts||0,aff:s?s.aff:null}; };
+function applyPenalty(f){
+  return state.players.map(pl=>{
+    const before=snap(pl.id), px=pxpOf(pl.id), s=(typeof spOf==='function')?spOf(pl.id):null;
+    let xp=px.xp-Math.round(f*needOf(px.level));
+    px.peak=Math.max(px.peak||0,before.lv);
+    while(xp<0 && px.level>1){ px.level--; xp+=needOf(px.level); }
+    px.xp=Math.max(0,xp);
+    if(s && s.aff>0) s.aff=Math.max(0,s.aff-Math.round(f*.3*s.aff));
+    const after=snap(pl.id);
+    let xpLost=before.xp-after.xp; for(let l=after.lv;l<before.lv;l++) xpLost+=needOf(l);
+    return {name:pl.name,before,after,xpLost:Math.max(0,xpLost),lvLost:before.lv-after.lv,ptsLost:before.pts-after.pts,affLost:before.aff==null?0:before.aff-after.aff};
+  });
+}
+const pctw=(a,b)=>b>0?Math.max(0,Math.min(100,a/b*100)):0;
+function countTo(el,from,to,ms,delay,fmt){
+  if(!el) return; fmt=fmt||(v=>v); el.textContent=fmt(from);
+  setTimeout(()=>{ const t0=performance.now(); (function tick(now){ const p=Math.min(1,(now-t0)/ms), e=1-Math.pow(1-p,3); el.textContent=fmt(Math.round(from+(to-from)*e)); if(p<1) requestAnimationFrame(tick); })(t0); },delay);
+}
+function releaseBars(root){ requestAnimationFrame(()=>requestAnimationFrame(()=>root.querySelectorAll('.bdf-bar .f').forEach(f=>{ f.style.width=f.dataset.to+'%'; }))); }
+function bar(cls,from,to){ return `<div class="bdf-bar ${to<from?'hit':''}"><div class="g" style="width:${from}%"></div><div class="f ${cls}" style="--from:${from}%" data-to="${to}"></div></div>`; }
+function endBoss(id){
+  const m=state.missions.find(x=>x.id===id); if(!m) return;
+  if(m.bossHp>0) m.bossCur=m.bossHp;                 // el jefe se recupera por completo
+  if(state.activeBossId===id){ try{ bossDeactivate(); }catch(e){ state.activeBossId=null; } }
+  save(); try{ renderMisiones(); }catch(e){}
+}
+window.bossDefeatAsk=function(id){
+  const m=state.missions.find(x=>x.id===id); if(!m||m.type!=='jefe'||m.completed) return;
+  openSubModal(`<h3 class="modal-title">¿Declarar derrota?</h3><p style="color:var(--text-mid);font-size:14px;">El grupo cae ante <b>${esc(m.name)}</b>. Se aplicará el castigo de Exp y afinidad según el daño que le hiciste.</p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;"><button class="btn" onclick="closeSubModal()">Cancelar</button><button class="btn red" onclick="closeSubModal();bossDefeat('${id}')">Derrota</button></div>`);
+};
+window.bossDefeat=function(id){
+  const m=state.missions.find(x=>x.id===id); if(!m||m.type!=='jefe'||m.completed||document.getElementById('bdf')) return;
+  const hasHp=m.bossHp>0, d=dmgPct(m), t=tier(d,hasHp), rows=applyPenalty(t.f);
+  save(); try{ updateCurrencyBar(); }catch(e){}
+  const sum=k=>rows.reduce((a,r)=>a+r[k],0);
+  const o=document.createElement('div'); o.id='bdf'; document.body.appendChild(o);
+  requestAnimationFrame(()=>o.classList.add('on'));
+  const hint=txt=>`<div class="bdf-hint">${txt}</div>`;
+  const stages=[
+    ()=>`<div class="bdf-st"><div class="bdf-title">DERROTA</div>${hint('Toca para continuar')}</div>`,
+    ()=>`<div class="bdf-st"><div class="bdf-sub">${esc(m.name)}</div><div class="bdf-h">Daño al jefe</div>
+      ${hasHp?`<div class="bdf-big"><span id="bdf-d">0</span>%</div><div class="bdf-hp"><div class="g"></div><div class="f hit" id="bdf-hpf"></div></div>`:`<div class="bdf-sub">Este jefe no tenía barra de vida.</div>`}
+      <div class="bdf-sev">Castigo ${t.name}</div>${hint('Toca para continuar')}</div>`,
+    ()=>`<div class="bdf-st"><div class="bdf-h">Daño total recibido</div>
+      <div class="bdf-pair">
+        <div class="bdf-box"><div class="lbl">Exp perdida</div><div class="val" id="bdf-t1">0</div></div>
+        <div class="bdf-box"><div class="lbl">Niveles perdidos</div><div class="val" id="bdf-t2">0</div></div>
+        <div class="bdf-box" style="grid-column:1/-1"><div class="lbl">Afinidad perdida</div><div class="val" id="bdf-t3">0</div></div>
+      </div>${hint('Toca para continuar')}</div>`,
+    ...rows.map(r=>()=>{ const b=r.before,a=r.after;
+      return `<div class="bdf-st"><div class="bdf-pn">${esc(r.name)}</div>
+      <div class="bdf-lv ${a.lv<b.lv?'drop':'same'}"><span class="a">Nivel ${b.lv}</span><span class="ar">→</span><span class="b">Nivel ${a.lv}</span></div>
+      <div class="bdf-row"><div class="bdf-lbl"><span>Experiencia · <span id="bdf-x">${b.xp}</span>/<span id="bdf-xn">${b.need}</span></span><em>${r.xpLost>0?'-'+r.xpLost:'sin cambios'}</em></div>${bar('xp',pctw(b.xp,b.need),pctw(a.xp,a.need))}</div>
+      <div class="bdf-row"><div class="bdf-lbl"><span>${b.aff==null?'Afinidad del espíritu · sin espíritu':'Afinidad del espíritu · <span id="bdf-a">'+b.aff+'</span>'}</span><em>${b.aff==null?'—':(r.affLost>0?'-'+r.affLost:'sin cambios')}</em></div>${bar('af',b.aff==null?0:pctw(b.aff,SP_MAX_AFF),b.aff==null?0:pctw(a.aff,SP_MAX_AFF))}</div>
+      ${hint(rows[rows.length-1]===r?'Toca para volver':'Toca para continuar')}</div>`; })
+  ];
+  const run=[
+    ()=>{},
+    ()=>{ if(hasHp){ countTo(document.getElementById('bdf-d'),0,d,2000,500); const f=document.getElementById('bdf-hpf'); requestAnimationFrame(()=>requestAnimationFrame(()=>{ if(f) f.style.width=(100-d)+'%'; })); } },
+    ()=>{ countTo(document.getElementById('bdf-t1'),0,sum('xpLost'),1400,300,v=>v>0?'-'+v:'0'); countTo(document.getElementById('bdf-t2'),0,sum('lvLost'),1400,450,v=>v>0?'-'+v:'0'); countTo(document.getElementById('bdf-t3'),0,sum('affLost'),1400,600,v=>v>0?'-'+v:'0');
+        ['xpLost','lvLost','affLost'].forEach((k,i)=>{ const e=document.getElementById('bdf-t'+(i+1)); if(e&&sum(k)===0) e.classList.add('z'); }); },
+    ...rows.map(r=>()=>{ const st=o.querySelector('.bdf-st'); releaseBars(st); const b=r.before,a=r.after;
+        countTo(document.getElementById('bdf-x'),b.xp,a.xp,1800,600); 
+        if(b.aff!=null) countTo(document.getElementById('bdf-a'),b.aff,a.aff,1800,600);
+        if(a.lv<b.lv){ countTo(document.getElementById('bdf-xn'),b.need,a.need,10,2100); } })
+  ];
+  let i=0, ready=false;
+  const show=()=>{ ready=false; o.innerHTML=stages[i](); run[i](); setTimeout(()=>{ ready=true; },i===0?3200:1600); };
+  o.onclick=()=>{
+    if(!ready) return;
+    if(i<stages.length-1){ i++; show(); return; }
+    o.onclick=null; o.style.transition='opacity .5s'; o.style.opacity='0'; setTimeout(()=>o.remove(),500);
+    endBoss(id); if(typeof currentSection!=='undefined'&&currentSection==='inicio') try{ renderInicio(); }catch(e){}
+  };
+  show();
+};
+/* el botón aparece al desplegar la misión de un jefe */
+const _md=missionDetailHtml;
+missionDetailHtml=function(m){
+  const h=_md.apply(this,arguments);
+  if(m.type!=='jefe'||m.completed) return h;
+  return h.replace(/<\/div>\s*$/,`<button class="btn red bdf-btn" onclick="event.stopPropagation();bossDefeatAsk('${m.id}')">Derrota</button></div>`);
+};
+})();
+</script>
+<style>
+/* ===== Barras de HP/MP: sin saltos y con parpadeo al subir ===== */
+.ivbar i{transition:width .7s cubic-bezier(.25,.8,.25,1)!important}
+.vit-strip>div{transition:width .7s cubic-bezier(.25,.8,.25,1)!important}
+.dbar i{transition:width .5s cubic-bezier(.25,.8,.25,1)}
+.dbar.drag i{transition:none}
+@keyframes vupBlink{0%{filter:none;box-shadow:none}14%{filter:brightness(2.3) saturate(1.3);box-shadow:0 0 14px rgba(130,255,175,.85)}32%{filter:brightness(1);box-shadow:0 0 4px rgba(130,255,175,.3)}50%{filter:brightness(2);box-shadow:0 0 12px rgba(130,255,175,.75)}72%{filter:brightness(1.1)}100%{filter:none;box-shadow:none}}
+.vup{animation:vupBlink .9s ease 1}
+@media(prefers-reduced-motion:reduce){.vup{animation:none}}
+</style>
+<script>
+/* ===== HP/MP: se actualizan solos (comer, ficha, habilidades…) con animación ===== */
+(function(){
+let ref=null, snap={}, sheetPid=null;
+const flash=el=>{ if(!el) return; el.classList.remove('vup'); void el.offsetWidth; el.classList.add('vup'); clearTimeout(el._vt); el._vt=setTimeout(()=>el.classList.remove('vup'),1000); };
+const pctOf=(c,m)=>m>0?Math.max(0,Math.min(100,Math.round(c/m*100))):0;
+/* al dibujar de nuevo, parte de los valores anteriores y el reloj los lleva a los nuevos (así se anima) */
+invVitalsHtml=function(pid){
+  const v=vitalsOf(pid), s=(ref===state)?snap[pid]:null;
+  const cur={hp:s?s.hp:v.hp, mp:s?s.mp:v.mp}, max={hp:s?s.mh:v.max.hp, mp:s?s.mm:v.max.mp};
+  const row=(k,lab)=>`<div class="ivbar ${k}" title="${lab}"><b>${lab}</b><div class="ivtrack"><i style="width:${pctOf(cur[k],max[k])}%"></i></div><span>${cur[k]} / ${max[k]}</span></div>`;
+  return `<div class="ivbars">${row('hp','HP')}${row('mp','MP')}</div>`;
+};
+const _ocs=openCharacterSheet;
+openCharacterSheet=function(pid){ sheetPid=pid; return _ocs.apply(this,arguments); };
+function paintInv(pid,up){
+  if(pid!==state.activeCharacter) return;
+  const host=document.querySelector('#sec-inventario .ivbars'); if(!host) return; const v=vitalsOf(pid);
+  ['hp','mp'].forEach(k=>{ const row=host.querySelector('.ivbar.'+k); if(!row) return;
+    row.querySelector('.ivtrack i').style.width=pctOf(v[k],v.max[k])+'%'; row.querySelector('span').textContent=v[k]+' / '+v.max[k];
+    if(up[k]) flash(row.querySelector('.ivtrack')); });
+}
+function paintSheet(pid,up){
+  if(pid!==sheetPid || !document.querySelector('.vit-strip.hp')) return; const v=vitalsOf(pid);
+  ['hp','mp'].forEach(k=>{
+    const st=document.querySelector('.vit-strip.'+k); if(!st) return;
+    st.firstElementChild.style.width=pctOf(v[k],v.max[k])+'%';
+    document.querySelectorAll('.bar-label').forEach(l=>{ const key=l.querySelector('.bl-k'); if(key&&key.textContent.trim().toLowerCase()===k){ const b=l.querySelector('b'); if(b) b.textContent=v[k]; } });
+    if(up[k]) flash(st);
+  });
+}
+function paintDbars(){
+  document.querySelectorAll('.dbar').forEach(el=>{
+    if(el._val!=null) return; const i=dbarInfo(el); if(!i) return;
+    const prev=el._lastCur; dbarPaint(el,i.cur,i.max,i.lock); if(prev!=null && i.cur>prev) flash(el); el._lastCur=i.cur;
+  });
+}
+function tick(){
+  if(typeof state==='undefined'||!state||!state.players) return;
+  if(ref!==state){ ref=state; snap={}; }
+  let any=false;
+  state.players.forEach(pl=>{
+    const v=vitalsOf(pl.id), p=snap[pl.id], cur={hp:v.hp,mp:v.mp,mh:v.max.hp,mm:v.max.mp};
+    if(p && (p.hp!==cur.hp||p.mp!==cur.mp||p.mh!==cur.mh||p.mm!==cur.mm)){
+      any=true; const up={hp:cur.hp>p.hp,mp:cur.mp>p.mp};
+      snap[pl.id]=cur; paintInv(pl.id,up); paintSheet(pl.id,up);
+    }
+    snap[pl.id]=cur;
+  });
+  if(any) paintDbars();
+}
+setInterval(tick,150);
+
+/* ===== Habilidades usadas en Inventario: bajan vida al jefe activo ===== */
+window.bossHitWith=function(dmg){
+  const m=state.missions.find(x=>x.id===state.activeBossId);
+  if(!m||m.type!=='jefe'||!(m.bossHp>0)||m.completed||(m.bossCur!=null&&m.bossCur<=0)||!(dmg>0)) return false;
+  const _td=totalDamage; totalDamage=function(){ return dmg; };
+  try{ window.bossAttack(m.id,(state.players[0]||{}).id); } finally{ totalDamage=_td; }
+  return true;
+};
+const _ipu=invPwUse;
+invPwUse=function(el){
+  const pid=el.dataset.pid, kind=el.dataset.k, id=el.dataset.id, w=invPwInfo(pid,kind,id), wasCd=pwCdLeft(pid,kind,id)>0;
+  const r=_ipu.apply(this,arguments);
+  if(w && w.dmg>0 && !wasCd && pwCdLeft(pid,kind,id)>0){
+    const F=state.fight, inFight=F&&F.pl&&F.pl.includes(pid)&&F.mons.find(q=>q.uid===F.target&&!q.dead);
+    if(!inFight) window.bossHitWith(w.dmg);
+  }
+  return r;
+};
+})();
 </script>
 </body>
 </html>
