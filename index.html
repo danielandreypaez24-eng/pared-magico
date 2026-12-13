@@ -4684,7 +4684,7 @@ function openGlobalObjectView(id){
     ${objectModalBody(o)}
     <div class="power-modal-actions">
       ${o.category==='mapa'?`<button class="btn" style="flex:1;" onclick="closeModal();openMapaFor('${o.id}')">Abrir mapa</button>`:''}
-      ${isBagObj(o)?`<button class="btn gold" style="flex:1 1 100%;" onclick="openBagImgs('${bagKindOf(o)}')">Imágenes por estado (3)</button>`:''}
+      ${isBagObj(o)?`<button class="btn gold" style="flex:1 1 100%;" onclick="openBagImgs('${bagKindOf(o)}')">Imágenes por estado (3)</button><button class="btn gold" style="flex:1 1 100%;" onclick="openBagLevels('${bagKindOf(o)}')">Niveles de la bolsa (0–4)</button>`:''}
       <button class="btn" style="flex:1;" onclick="giveObjectToInventory('${o.id}')">Dar al Inventario</button>
       <button class="btn gold" style="flex:1;" onclick="closeModal();openCreateObjectModal('${o.id}')">Editar</button>
       <button class="btn red" style="flex:1;" onclick="deleteGlobalObject('${o.id}')">Eliminar</button>
@@ -7739,7 +7739,7 @@ function keyRowHtml(){
   for(let i=0;i<MAX_KEYS;i++){
     const o = keys[i], owned = o && have.includes(o.id);
     if(!o) h += `<div class="key-slot locked" onclick="keyItemTap(event,${i})"><span class="q">?</span></div>`;
-    else h += `<div class="key-slot ${owned?'have':'locked'}" onclick="keyItemTap(event,${i})">${keyImg(o)?`<img src="${imgSrc(keyImg(o))}" alt="" draggable="false">`:(o.gemKey?GEM_SVG:(o.expBag?`<span class="bag-fb ${bagStateOf(o)}">${BAG_SVG}</span>`:(o.crestolBag?`<span class="bag-fb ${bagStateOf(o)}">${CP_BAG_SVG}</span>`:'<span class="q">?</span>')))}</div>`;
+    else h += `<div class="key-slot ${owned?'have':'locked'}" data-ki="${i}" onclick="keyItemTap(event,${i})">${keyImg(o)?`<img src="${imgSrc(keyImg(o))}" alt="" draggable="false">`:(o.gemKey?GEM_SVG:(o.expBag?`<span class="bag-fb ${bagStateOf(o)}">${BAG_SVG}</span>`:(o.crestolBag?`<span class="bag-fb ${bagStateOf(o)}">${CP_BAG_SVG}</span>`:'<span class="q">?</span>')))}</div>`;
   }
   return `<div class="key-row" title="Objetos clave">${h}</div>`;
 }
@@ -7792,7 +7792,7 @@ function mapWallHtml(){
 
 
 /* ==================== EXP, BOLSA DE EXP Y NIVELES DE JUGADOR (Parte 1) ==================== */
-const EXP_BAG_MAX = 200;
+const EXP_BAG_BASE = 200;
 const BAG_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-1.2 3h-3.6z"/><path d="M8.5 6C5.5 9 4 12 4 15.5 4 19 7 21 12 21s8-2 8-5.5c0-3.5-1.5-6.5-4.5-9.5"/><path d="M12 11v5M10.3 12.6h2.6c.8 0 1.4.5 1.4 1.1s-.6 1.1-1.4 1.1h-1.8"/></svg>';
 function pxpOf(pid){
   state.pxp = state.pxp || {};
@@ -7839,9 +7839,9 @@ function grantExp(total){
   spawnXpOrbs(total);
   let msg, ups = [];
   if(hasExpBag()){
-    const bag = bagXp(), room = EXP_BAG_MAX - bag.xp, toBag = Math.min(room, total), rest = total - toBag;
+    const bag = bagXp(), room = bagMax('exp') - bag.xp, toBag = Math.min(room, total), rest = total - toBag;
     bag.xp += toBag;
-    msg = toBag>0 ? '+'+toBag+' Exp a la bolsa ('+bag.xp+'/'+EXP_BAG_MAX+')' : 'La bolsa de Exp está llena';
+    msg = toBag>0 ? '+'+toBag+' Exp a la bolsa ('+bag.xp+'/'+bagMax('exp')+')' : 'La bolsa de Exp está llena';
     if(rest>0){ ups = splitExp(rest).names; msg += ' · '+rest+' Exp repartidos'; }
   } else {
     ups = splitExp(total).names; msg = '+'+total+' Exp repartidos entre los jugadores';
@@ -7872,7 +7872,7 @@ function spawnXpOrbs(total){
 // ---- Bolsa de Exp ----
 let _bagTarget = null;
 function openExpBag(){
-  const bag = bagXp(), pct = Math.round(bag.xp/EXP_BAG_MAX*100);
+  const bag = bagXp(), pct = Math.round(bag.xp/bagMax('exp')*100);
   if(!_bagTarget || !state.players.find(p=>p.id===_bagTarget)) _bagTarget = state.players[0] && state.players[0].id;
   const cards = state.players.map(pl=>{
     const px = pxpOf(pl.id), need = levelNeed(px.level), pc = need? Math.min(100, Math.round(px.xp/need*100)) : 100;
@@ -7882,12 +7882,12 @@ function openExpBag(){
       <div class="bp-x">${need? px.xp+' / '+need+' Exp' : 'Nivel máximo'}</div></div>`;
   }).join('');
   openModal(`<h3 class="modal-title">Bolsa de Exp</h3>
-    <div class="bag-top"><div class="bag-ic">${bagIc(expBagObj(), BAG_SVG)}</div><div style="flex:1;"><div style="font-weight:800;font-size:22px;">${bag.xp} <span style="font-size:14px;color:var(--text-low);">/ ${EXP_BAG_MAX}</span></div>
+    <div class="bag-top"><div class="bag-ic">${bagIc(expBagObj(), BAG_SVG)}</div><div style="flex:1;"><div style="font-weight:800;font-size:22px;">${bag.xp} <span style="font-size:14px;color:var(--text-low);">/ ${bagMax('exp')}</span></div>
       <div class="mi-bar" style="height:8px;"><div style="width:${pct}%"></div></div></div></div>
     <div class="divider-label">Dar Exp a un jugador</div>
     <div class="bag-pls">${cards}</div>
     <div class="field" style="margin-top:12px;"><label>Cantidad</label><input type="number" id="bag-amt" min="1" max="${bag.xp}" value="${Math.min(bag.xp,10)||''}" inputmode="numeric" ${bag.xp?'':'disabled'}>
-      <div style="display:flex;gap:6px;margin-top:6px;">${[5,10,25].map(n=>`<button class="btn small ghost" onclick="document.getElementById('bag-amt').value=Math.min(${n},${bag.xp})">${n}</button>`).join('')}<button class="btn small ghost" onclick="document.getElementById('bag-amt').value=${bag.xp}">Todo</button></div></div>
+      <div style="display:flex;gap:6px;margin-top:6px;">${bagChips('exp').map(n=>`<button class="btn small ghost" onclick="document.getElementById('bag-amt').value=Math.min(${n},${bag.xp})">${n}</button>`).join('')}<button class="btn small ghost" onclick="document.getElementById('bag-amt').value=${bag.xp}">Todo</button></div></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">${state.adminUnlocked?'<button class="btn ghost" style="margin-right:auto;" onclick="openBagImgs(\'exp\')">Imágenes por estado</button>':''}<button class="btn" onclick="closeModal()">Cerrar</button><button class="btn gold" ${bag.xp?'':'disabled'} onclick="transferBagExp()">Agregar</button></div>`);
 }
 function transferBagExp(){
@@ -7942,7 +7942,7 @@ function addLevelRow(){ const t = state.levelTable = state.levelTable||[]; t.pus
 function removeLastLevel(){ if(!state.levelTable || !state.levelTable.length) return; state.levelTable.pop(); save(); renderAdministrador(); }
 
 /* ==================== ESPÍRITUS Y PUNTOS DE CRESTOL (Parte 2) ==================== */
-const SP_MAX_LV = 15, SP_MAX_AFF = 500, SP_MAX_POW = 12, SP_MAX_EQ = 3, CP_BAG_MAX = 200;
+const SP_MAX_LV = 15, SP_MAX_AFF = 500, SP_MAX_POW = 12, SP_MAX_EQ = 3;
 const SP_ELS = [
   {id:'aire',      name:'Aire',      col:'#f2f5f7', def:'Espíritu del Aire'},
   {id:'fuego',     name:'Fuego',     col:'#ee7a4e', def:'Espíritu del Fuego'},
@@ -8032,9 +8032,9 @@ function grantCrestol(total){
   spawnCpOrbs(total);
   let msg, ups = [];
   if(hasCpBag()){
-    const bag = cpBag(), toBag = Math.min(CP_BAG_MAX - bag.cp, total), rest = total - toBag;
+    const bag = cpBag(), toBag = Math.min(bagMax('cp') - bag.cp, total), rest = total - toBag;
     bag.cp += toBag;
-    msg = toBag>0 ? '+'+toBag+' crestol a la bolsa ('+bag.cp+'/'+CP_BAG_MAX+')' : 'La bolsa de crestol está llena';
+    msg = toBag>0 ? '+'+toBag+' crestol a la bolsa ('+bag.cp+'/'+bagMax('cp')+')' : 'La bolsa de crestol está llena';
     if(rest>0){ const r = splitCrestol(rest); ups = r.names; msg += r.lost ? ' · '+rest+' se pierden: nadie puede recibirlos' : ' · '+rest+' repartidos'; }
   } else {
     const r = splitCrestol(total); ups = r.names;
@@ -8068,7 +8068,7 @@ function spawnCpOrbs(total){
 /* ---- Bolsa de crestol ---- */
 let _cpTarget = null;
 function openCpBag(){
-  const bag = cpBag(), pct = Math.round(bag.cp/CP_BAG_MAX*100), R = state.players.filter(p=>spOf(p.id));
+  const bag = cpBag(), pct = Math.round(bag.cp/bagMax('cp')*100), R = state.players.filter(p=>spOf(p.id));
   if(!_cpTarget || !R.find(p=>p.id===_cpTarget)) _cpTarget = R[0] && R[0].id;
   const cards = R.map(pl=>{
     const s = spOf(pl.id), need = spNeed(s.lv), pc = need ? Math.min(100, Math.round(s.cp/need*100)) : 100, e = spElOf(s.el);
@@ -8078,12 +8078,12 @@ function openCpBag(){
       <div class="bp-x">${need ? s.cp+' / '+need+' crestol' : 'Nivel máximo'}</div></div>`;
   }).join('');
   openModal(`<h3 class="modal-title">Bolsa de crestol</h3>
-    <div class="bag-top"><div class="bag-ic">${bagIc(cpBagObj(), CP_BAG_SVG)}</div><div style="flex:1;"><div style="font-weight:800;font-size:22px;">${bag.cp} <span style="font-size:14px;color:var(--text-low);">/ ${CP_BAG_MAX}</span></div>
+    <div class="bag-top"><div class="bag-ic">${bagIc(cpBagObj(), CP_BAG_SVG)}</div><div style="flex:1;"><div style="font-weight:800;font-size:22px;">${bag.cp} <span style="font-size:14px;color:var(--text-low);">/ ${bagMax('cp')}</span></div>
       <div class="mi-bar" style="height:8px;"><div style="width:${pct}%"></div></div></div></div>
     <div class="divider-label">Dar crestol a un espíritu</div>
     ${R.length ? `<div class="bag-pls">${cards}</div>
     <div class="field" style="margin-top:12px;"><label>Cantidad</label><input type="number" id="cp-amt" min="1" max="${bag.cp}" value="${Math.min(bag.cp,10)||''}" inputmode="numeric" ${bag.cp?'':'disabled'}>
-      <div style="display:flex;gap:6px;margin-top:6px;">${[5,10,25].map(n=>`<button class="btn small ghost" onclick="document.getElementById('cp-amt').value=Math.min(${n},${bag.cp})">${n}</button>`).join('')}<button class="btn small ghost" onclick="document.getElementById('cp-amt').value=${bag.cp}">Todo</button></div></div>`
+      <div style="display:flex;gap:6px;margin-top:6px;">${bagChips('cp').map(n=>`<button class="btn small ghost" onclick="document.getElementById('cp-amt').value=Math.min(${n},${bag.cp})">${n}</button>`).join('')}<button class="btn small ghost" onclick="document.getElementById('cp-amt').value=${bag.cp}">Todo</button></div></div>`
     : '<div style="color:var(--text-low);font-size:13px;">Ningún jugador tiene espíritu todavía. Elígelo en la sección Espíritus.</div>'}
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">${state.adminUnlocked?'<button class="btn ghost" style="margin-right:auto;" onclick="openBagImgs(\'cp\')">Imágenes por estado</button>':''}<button class="btn" onclick="closeModal()">Cerrar</button><button class="btn gold" ${(bag.cp&&R.length)?'':'disabled'} onclick="transferCp()">Agregar</button></div>`);
 }
@@ -14226,6 +14226,203 @@ window.addEventListener('resize',sync); setInterval(sync,1000); sync();
   const fix=()=>{ if(typeof state!=='undefined'&&state&&state.inventory){ const c=15+3*(state.bookLevel||0); if(state.inventory.capacity!==c){ state.inventory.capacity=c; try{ save(); }catch(e){} } } };
   const _g=goTo; goTo=function(){ fix(); return _g.apply(this,arguments); };
   setInterval(fix,2000); fix();
+})();
+</script>
+<style>
+#bag-tip{position:fixed;z-index:99999;display:none;pointer-events:none;max-width:240px;padding:9px 12px;border-radius:10px;background:rgba(18,10,5,.97);border:1px solid rgba(240,200,140,.35);color:#f3e3bb;font-size:12.5px;line-height:1.4;box-shadow:0 8px 22px rgba(0,0,0,.55)}
+#bag-tip b{display:block;font-size:13.5px;color:#fff;margin-bottom:2px}
+#bag-tip .lv{display:inline-block;font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;color:#e0b27c;margin-bottom:3px}
+#bag-tip .am{font-weight:800;font-size:15px;color:#ffe3a8}
+#bag-tip .mt{height:6px;border-radius:5px;background:rgba(255,255,255,.12);margin-top:5px;overflow:hidden}
+#bag-tip .mt i{display:block;height:100%;background:linear-gradient(90deg,#d9a23a,#f2d27a)}
+.bag-lvl{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;border:1px solid var(--gold-dim);color:var(--gold-bright);font:700 11px var(--font-body);letter-spacing:.6px;vertical-align:middle}
+.bag-rec{font-size:11px;color:var(--text-low);margin-top:8px;letter-spacing:.4px}
+.bl-row{display:grid;grid-template-columns:54px 1fr;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--hairline)}
+.bl-row .bl-n{font:800 13px var(--font-body);color:var(--gold-bright)}
+.bl-row input[type=number]{width:100%}
+</style>
+<script>
+/* ===== Bolsas: niveles 0-4, capacidad por nivel, mejora automática, información al pasar el mouse y últimos 4 números ===== */
+(function(){
+const DEF={exp:[200,450,700,950,1200], cp:[200,725,1250,1775,2300]}, MAXLV=4;
+const objOf=k=>k==='exp'?expBagObj():cpBagObj();
+const kindOfObj=o=>bagKindOf(o);
+window.bagLevel=function(k){ state.bagLv=state.bagLv||{exp:0,cp:0}; const v=state.bagLv[k]|0; return Math.max(0,Math.min(MAXLV,v)); };
+window.bagCaps=function(k){ const o=objOf(k), c=(o&&o.bagCaps)||[]; return DEF[k].map((d,i)=>(c[i]>0?c[i]:d)); };
+window.bagMax=function(k){ return bagCaps(k)[bagLevel(k)]; };
+window.bagChips=function(k){ const r=((state.bagRecent||{})[k]||[]).filter(n=>n>0).slice(0,4); return r.length?r:[5,10,25]; };
+function recordAmt(k,n){ if(!(n>0)) return; state.bagRecent=state.bagRecent||{exp:[],cp:[]}; const a=(state.bagRecent[k]||[]).filter(x=>x!==n); a.unshift(n); state.bagRecent[k]=a.slice(0,4); }
+/* el estado visual de la bolsa (vacía / a medias / llena) usa la capacidad del nivel actual */
+bagStateOf=function(o){
+  const k=o&&o.expBag?'exp':(o&&o.crestolBag?'cp':null); if(!k) return 'low';
+  const cur=k==='exp'?bagXp().xp:cpBag().cp, pct=Math.floor(cur/bagMax(k)*100);
+  return pct<=40?'low':(pct<=70?'mid':'high');
+};
+/* imagen: la del nivel manda; si no hay, la del estado de llenado; si no, la general */
+keyImg=function(o){
+  if(o&&(o.expBag||o.crestolBag)){ const k=o.expBag?'exp':'cp', b=o.bagImgs||{}, L=o.bagLvImgs||{}; return L[bagLevel(k)]||b[bagStateOf(o)]||o.img||null; }
+  return o?o.img:null;
+};
+/* recibir la bolsa otra vez = mejorarla (no va al inventario) */
+const _aki=addKeyItem;
+addKeyItem=function(obj){
+  if(obj&&(obj.expBag||obj.crestolBag)&&(state.keyItems||[]).includes(obj.id)){
+    const k=obj.expBag?'exp':'cp', lv=bagLevel(k);
+    if(lv>=MAXLV){ toast(obj.name+' ya está al nivel máximo ('+MAXLV+')'); return true; }
+    state.bagLv=state.bagLv||{exp:0,cp:0}; state.bagLv[k]=lv+1; save();
+    toast('¡'+obj.name+' mejoró al nivel '+(lv+1)+'! Ahora guarda hasta '+bagMax(k));
+    try{ renderInvTabContent(); }catch(e){} try{ if(currentSection==='inicio') renderInicio(); }catch(e){}
+    return true;
+  }
+  return _aki.apply(this,arguments);
+};
+/* información de la bolsa (para el mouse y para la ventana) */
+function bagInfo(o){
+  const k=o.expBag?'exp':'cp', cur=k==='exp'?bagXp().xp:cpBag().cp, max=bagMax(k), u=k==='exp'?'Exp':'crestol';
+  return {k,cur,max,u,lv:bagLevel(k)};
+}
+/* tooltip al pasar el mouse por los objetos clave del inventario */
+let tip=null;
+const getTip=()=>tip||(tip=Object.assign(document.body.appendChild(document.createElement('div')),{id:'bag-tip'}));
+function showTip(el){
+  const i=+el.dataset.ki, o=keyCatalog()[i]; if(!o||!(state.keyItems||[]).includes(o.id)) return; const t=getTip();
+  if(o.expBag||o.crestolBag){ const b=bagInfo(o);
+    t.innerHTML=`<span class="lv">Nivel ${b.lv} de ${MAXLV}</span><b>${esc(o.name)}</b>${b.cur>0?`<div class="am">${b.cur} ${b.u}</div><div>guardados de ${b.max}</div>`:`<div>Vacía · capacidad ${b.max} ${b.u}</div>`}<div class="mt"><i style="width:${Math.min(100,Math.round(b.cur/b.max*100))}%"></i></div>`;
+  } else t.innerHTML=`<b>${esc(o.name)}</b>${o.desc?`<div>${esc(o.desc)}</div>`:''}`;
+  t.style.display='block'; const r=el.getBoundingClientRect(), w=t.offsetWidth, h=t.offsetHeight;
+  t.style.left=Math.max(6,Math.min(innerWidth-w-6,r.left+r.width/2-w/2))+'px'; t.style.top=(r.top-h-8<6?r.bottom+8:r.top-h-8)+'px';
+}
+const hideTip=()=>{ if(tip) tip.style.display='none'; };
+document.addEventListener('mouseover',e=>{ const el=e.target.closest&&e.target.closest('.key-slot[data-ki]'); if(el) showTip(el); });
+document.addEventListener('mouseout',e=>{ if(e.target.closest&&e.target.closest('.key-slot[data-ki]')) hideTip(); });
+document.addEventListener('scroll',hideTip,true); document.addEventListener('click',hideTip,true);
+/* los últimos 4 números repartidos quedan como botones */
+const _tbe=transferBagExp;
+transferBagExp=function(){ const el=document.getElementById('bag-amt'), n=Math.floor(parseFloat(el&&el.value)), b0=bagXp().xp; const r=_tbe.apply(this,arguments); if(bagXp().xp<b0){ recordAmt('exp',n); save(); try{ openExpBag(); }catch(e){} } return r; };
+const _tcp=transferCp;
+transferCp=function(){ const el=document.getElementById('cp-amt'), n=Math.floor(parseFloat(el&&el.value)), b0=cpBag().cp; const r=_tcp.apply(this,arguments); if(cpBag().cp<b0){ recordAmt('cp',n); save(); } return r; };
+/* encabezado de las ventanas: lo guardado + nivel */
+function decorate(k){
+  const top=document.querySelector('#modal-box .bag-top'); if(!top||top.dataset.lv) return; top.dataset.lv=1;
+  const o=objOf(k); if(!o) return; const b=bagInfo(o), t=document.querySelector('#modal-box .modal-title');
+  if(t) t.insertAdjacentHTML('beforeend',`<span class="bag-lvl">Nivel ${b.lv} / ${MAXLV}</span>`);
+  const big=top.querySelector('div[style*="font-weight:800"]'); if(big&&!b.cur) big.insertAdjacentHTML('afterend','<div style="font-size:12px;color:var(--text-low);margin:-2px 0 4px;">Vacía por ahora</div>');
+  const row=document.querySelector('#modal-box .field .btn.small.ghost'); 
+  const amt=document.getElementById(k==='exp'?'bag-amt':'cp-amt'), rec=(state.bagRecent||{})[k]||[];
+  if(amt&&rec.length) amt.closest('.field').insertAdjacentHTML('beforeend','<div class="bag-rec">Últimos números repartidos: '+rec.slice(0,4).join(' · ')+'</div>');
+  if(state.adminUnlocked){ const bar=document.querySelector('#modal-box [onclick^="openBagImgs"]'); if(bar&&!document.querySelector('#modal-box [onclick^="openBagLevels"]')) bar.insertAdjacentHTML('afterend','<button class="btn ghost" onclick="openBagLevels(\''+k+'\')">Niveles</button>'); }
+}
+const _oeb=openExpBag; openExpBag=function(){ const r=_oeb.apply(this,arguments); decorate('exp'); return r; };
+const _ocb=openCpBag; openCpBag=function(){ const r=_ocb.apply(this,arguments); decorate('cp'); return r; };
+/* editor de niveles (admin): capacidad e imagen por nivel */
+let _lvImgs={};
+window.openBagLevels=function(k){
+  const o=objOf(k); if(!o){ toast('No encontré la bolsa en esta partida',true); return; } _lvImgs={}; const caps=bagCaps(k), L=o.bagLvImgs||{}, cur=bagLevel(k), u=k==='exp'?'Exp':'crestol';
+  openSubModal(`<h3 class="modal-title">Niveles de ${esc(o.name)}</h3>
+    <p style="font-size:12.5px;color:var(--text-low);margin-bottom:6px;line-height:1.45;">Nivel 0 es la bolsa inicial. Cada vez que el grupo vuelva a recibir esta bolsa (misión, botín, tienda…) sube un nivel sola, sin ocupar espacio. Define cuánto ${u} guarda cada nivel y, si quieres, una imagen distinta.</p>
+    ${[0,1,2,3,4].map(i=>`<div class="bl-row"><div class="bl-n">Nivel ${i}</div><div><input type="number" min="1" id="bl-c${i}" value="${caps[i]}" inputmode="numeric"><input type="file" accept="image/*" style="margin-top:6px" onchange="fileToAssetPNG(this,d=>{ if(d){ bagLvImgSet(${i},d); fillImgPreview('bl-i${i}',d); } },420)">${imgPreviewBox('bl-i'+i)}</div></div>`).join('')}
+    <div class="field" style="margin-top:10px"><label>Nivel actual de la bolsa</label><select id="bl-cur">${[0,1,2,3,4].map(i=>`<option value="${i}" ${i===cur?'selected':''}>Nivel ${i}</option>`).join('')}</select></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;"><button class="btn" onclick="closeSubModal()">Cancelar</button><button class="btn gold" onclick="saveBagLevels('${k}')">Guardar</button></div>`);
+  [0,1,2,3,4].forEach(i=>{ if(L[i]) fillImgPreview('bl-i'+i,L[i]); });
+};
+window.bagLvImgSet=(i,d)=>{ _lvImgs[i]=d; };
+window.saveBagLevels=function(k){
+  const o=objOf(k); if(!o) return;
+  o.bagCaps=[0,1,2,3,4].map(i=>Math.max(1,parseInt(document.getElementById('bl-c'+i).value)||DEF[k][i]));
+  o.bagLvImgs=Object.assign({},o.bagLvImgs||{},_lvImgs);
+  state.bagLv=state.bagLv||{exp:0,cp:0}; state.bagLv[k]=parseInt(document.getElementById('bl-cur').value)||0;
+  const max=bagMax(k); if(k==='exp'){ if(bagXp().xp>max) bagXp().xp=max; } else if(cpBag().cp>max) cpBag().cp=max;
+  save(); closeSubModal(); try{ renderInvTabContent(); }catch(e){}
+  if(typeof currentSection!=='undefined'&&currentSection==='objetos-globales'){ try{ renderObjetosGlobales(); }catch(e){} } else if(k==='exp') openExpBag(); else openCpBag();
+  toast('Niveles de la bolsa guardados');
+};
+})();
+</script>
+<style>
+/* ===== Tarjeta de partida: monedas en fila y datos en cuadrícula ordenada ===== */
+.mm-slot:not(:has(.mm-slot-empty)) .mm-slot-stats{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:12px 14px!important;justify-content:stretch!important;width:100%;}
+.mm-slot:not(:has(.mm-slot-empty)) .mm-slot-stats>span{display:flex;flex-direction:column;gap:3px;white-space:nowrap;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid var(--line);}
+.mm-slot:not(:has(.mm-slot-empty)) .mm-slot-stats>span:first-child{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.mm-slot-stats>span:first-child .coins-inline{display:inline-flex;flex-direction:row;gap:16px;flex-wrap:nowrap;}
+.mm-slot-stats .coins-inline>span{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:5px;padding:0!important;background:none!important;border:0!important;font-size:13px;letter-spacing:0;text-transform:none;color:var(--text-hi);}
+.mm-slot-stats>span>b{font-size:15px;color:var(--text-hi);letter-spacing:.3px;}
+.mm-slot-stats>span:first-child>b{display:inline-flex;}
+@media(max-width:520px){.mm-slot:not(:has(.mm-slot-empty)) .mm-slot-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;}.mm-slot:not(:has(.mm-slot-empty)) .mm-slot-actions{padding-left:0!important;}}
+
+/* ===== Recompensas: revelación moderna ===== */
+#rewards-card.rw2c{max-width:680px;padding:34px 26px 28px;background:radial-gradient(120% 90% at 50% 0%,rgba(219,159,117,.16),transparent 60%),linear-gradient(180deg,var(--ink-2),var(--ink-1));border-radius:28px;overflow:hidden;isolation:isolate}
+#rewards-card.rw2c::before{content:"";position:absolute;left:50%;top:-40%;width:160%;aspect-ratio:1;translate:-50% 0;z-index:-1;opacity:.55;
+  background:repeating-conic-gradient(from 0deg,rgba(255,214,150,.16) 0 7deg,transparent 7deg 20deg);-webkit-mask:radial-gradient(circle,#000 0,transparent 62%);mask:radial-gradient(circle,#000 0,transparent 62%);animation:rwSpin 28s linear infinite}
+@keyframes rwSpin{to{rotate:360deg}}
+#rewards-card.rw2c .rewards-title{font-size:13px;letter-spacing:6px;text-transform:uppercase;color:var(--gold);margin-bottom:6px;opacity:0;animation:rwFade .6s .05s forwards}
+.rw2-head{font-family:var(--font-display);font-size:38px;font-weight:600;line-height:1.1;color:#ffe9c4;margin-bottom:24px;letter-spacing:1px;text-shadow:0 0 28px rgba(255,200,120,.45)}
+.rw2-head span{display:inline-block;opacity:0;transform:translateY(18px) scale(.7);filter:blur(6px);animation:rwLetter .6s cubic-bezier(.2,.9,.3,1.2) forwards}
+@keyframes rwLetter{to{opacity:1;transform:none;filter:none}}
+@keyframes rwFade{to{opacity:1}}
+#rewards-card.rw2c .rewards-grid{gap:14px;margin-bottom:26px;perspective:900px}
+.reward-pill.rw2{position:relative;overflow:hidden;min-width:118px;max-width:150px;padding:18px 14px 14px;border-radius:18px;gap:8px;
+  background:linear-gradient(165deg,rgba(255,255,255,.07),rgba(255,255,255,.015));border:1px solid rgba(240,200,140,.28);
+  opacity:0;transform:translateY(46px) rotateX(-55deg) scale(.7);transform-origin:50% 100%;
+  animation:rwCard .8s cubic-bezier(.17,.9,.28,1.15) forwards;box-shadow:0 14px 30px -12px rgba(0,0,0,.7),0 0 0 0 rgba(255,200,120,0)}
+@keyframes rwCard{0%{opacity:0;transform:translateY(46px) rotateX(-55deg) scale(.7)}60%{opacity:1}100%{opacity:1;transform:none;box-shadow:0 14px 30px -12px rgba(0,0,0,.7),0 0 30px -4px rgba(255,200,120,.28)}}
+.reward-pill.rw2::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,240,200,.35) 50%,transparent 65%);translate:-120% 0;animation:rwShine 1.1s var(--rwd,0s) ease-out 1 forwards;pointer-events:none}
+@keyframes rwShine{to{translate:120% 0}}
+.reward-pill.rw2:hover{transform:translateY(-4px) scale(1.04);border-color:var(--gold);transition:transform .2s,border-color .2s}
+.rw2-ico{width:64px;height:64px;display:grid;place-items:center;border-radius:16px;background:radial-gradient(circle at 50% 35%,rgba(255,220,160,.22),rgba(0,0,0,.25));border:1px solid rgba(240,200,140,.22);animation:rwFloat 3.2s ease-in-out infinite;animation-delay:var(--rwd,0s)}
+.rw2-ico img{width:100%;height:100%;object-fit:cover;border-radius:15px}
+.rw2-ico .coin-dot{width:36px!important;height:36px!important;flex:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.3),inset 0 -6px 10px rgba(0,0,0,.28),0 0 22px rgba(255,200,120,.35)}
+.rw2-ico .g{font-size:26px;color:var(--gold)}
+@keyframes rwFloat{0%,100%{translate:0 0}50%{translate:0 -4px}}
+.rw2-amt{font-size:24px!important;font-weight:800;font-variant-numeric:tabular-nums;color:#ffe9c4;line-height:1}
+.rw2-amt small{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;font-weight:600;color:var(--text-low);display:block;margin-top:4px}
+.rw2-nm{font-size:12.5px!important;font-weight:700;color:var(--text-hi);line-height:1.25;word-break:break-word}
+.rw2-tag{font-size:9.5px;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold);opacity:.85}
+#rewards-confetti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+#rewards-continue-btn.rw2b{opacity:0;transform:translateY(10px);animation:rwBtn .55s .05s cubic-bezier(.2,.9,.3,1.2) forwards;position:relative;z-index:3;box-shadow:0 0 0 0 rgba(255,200,120,.5),0 10px 26px -10px rgba(255,170,90,.6)}
+@keyframes rwBtn{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#rewards-card.rw2c::before,.rw2-ico{animation:none}.reward-pill.rw2{animation-duration:.01s!important}}
+</style>
+<script>
+/* ===== Recompensas: nueva animación (tarjetas que se voltean, números que suben, brillo y chispas doradas) ===== */
+(function(){
+let raf=0;
+function burst(card,power){
+  let cv=document.getElementById('rewards-confetti'); if(cv) cv.remove();
+  cv=document.createElement('canvas'); cv.id='rewards-confetti'; card.appendChild(cv);
+  const dpr=Math.min(2,devicePixelRatio||1), w=cv.width=card.clientWidth*dpr, h=cv.height=card.clientHeight*dpr, c=cv.getContext('2d');
+  const cols=['#ffe3a8','#f6b86b','#ffd27a','#fff4d6','#e58f5a'];
+  const P=Array.from({length:power},()=>{const a=Math.random()*Math.PI*2,s=(3+Math.random()*9)*dpr;return{x:w/2,y:h*.42,vx:Math.cos(a)*s,vy:Math.sin(a)*s-4*dpr,r:(1.5+Math.random()*3.2)*dpr,c:cols[Math.random()*cols.length|0],l:1,d:.008+Math.random()*.012,rot:Math.random()*6,sq:Math.random()<.45}});
+  cancelAnimationFrame(raf);
+  (function t(){ c.clearRect(0,0,w,h); let alive=0;
+    P.forEach(p=>{ if(p.l<=0) return; alive++; p.vy+=.16*dpr; p.vx*=.992; p.x+=p.vx; p.y+=p.vy; p.l-=p.d; p.rot+=.15;
+      c.save(); c.globalAlpha=Math.max(0,p.l); c.fillStyle=p.c; c.translate(p.x,p.y); c.rotate(p.rot);
+      if(p.sq) c.fillRect(-p.r,-p.r/2,p.r*2,p.r); else { c.shadowColor=p.c; c.shadowBlur=8*dpr; c.beginPath(); c.arc(0,0,p.r,0,7); c.fill(); } c.restore(); });
+    if(alive) raf=requestAnimationFrame(t); else cv.remove(); })();
+}
+function countUp(el,to,ms,delay){ const t0=performance.now()+delay; (function f(n){ const k=Math.max(0,Math.min(1,(n-t0)/ms)), e=1-Math.pow(1-k,3); el.textContent=Math.round(to*e); if(k<1) requestAnimationFrame(f); })(performance.now()); }
+let tick=null;
+function beep(i){ try{ if(!tick){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return; tick=new C(); } const o=tick.createOscillator(), g=tick.createGain(); o.type='sine'; o.frequency.value=520+i*90; g.gain.setValueAtTime(.0001,tick.currentTime); g.gain.exponentialRampToValueAtTime(.05,tick.currentTime+.02); g.gain.exponentialRampToValueAtTime(.0001,tick.currentTime+.35); o.connect(g).connect(tick.destination); o.start(); o.stop(tick.currentTime+.4); }catch(e){} }
+showRewardsReveal=function(list){
+  list=(list||[]).filter(r=>r&&(r.kind!=='coin'||r.amount>0)); if(!list.length) return;
+  const card=document.getElementById('rewards-card'), grid=document.getElementById('rewards-grid'), btn=document.getElementById('rewards-continue-btn');
+  card.classList.add('rw2c'); btn.classList.add('hidden'); btn.classList.remove('rw2b');
+  const old=card.querySelector('.rw2-head'); if(old) old.remove();
+  const word='¡Recompensas!', head=document.createElement('div'); head.className='rw2-head';
+  head.innerHTML=[...word].map((ch,i)=>`<span style="animation-delay:${(.15+i*.045).toFixed(2)}s">${ch===' '?'&nbsp;':ch}</span>`).join('');
+  card.querySelector('.rewards-title').textContent='Has obtenido'; card.querySelector('.rewards-title').after(head);
+  const base=.55, step=.2;
+  grid.innerHTML=list.map((r,i)=>{
+    const d=(base+i*step).toFixed(2); let ico,main,tag,name='',desc='';
+    if(r.kind==='coin'){ ico=`<span class="coin-dot ${r.coin}"></span>`; main=`<div class="rw2-amt">+<span data-cu="${r.amount}">0</span><small>${esc(r.coin)}</small></div>`; tag='Monedas'; name=r.coin; }
+    else{ ico=r.img?`<img src="${r.img}" alt="">`:`<span class="g">${r.kind==='power'?'✦':'◇'}</span>`; main=`<div class="rw2-nm">${esc(r.name)}${r.qty>1?` <span style="color:var(--gold)">×${r.qty}</span>`:''}</div>`; tag=r.kind==='power'?'Poder':'Objeto'; name=r.name; desc=r.desc||''; }
+    return `<div class="reward-pill rw2" style="animation-delay:${d}s;--rwd:${(+d+.5).toFixed(2)}s" onclick="event.stopPropagation();showRewardPopover(event,'${esc(name).replace(/'/g,"&#39;")}','${esc(desc).replace(/'/g,"&#39;")}')"><div class="rw2-ico">${ico}</div>${main}<div class="rw2-tag">${tag}</div></div>`;
+  }).join('');
+  document.getElementById('rewards-reveal').classList.add('show');
+  grid.querySelectorAll('.rw2').forEach((el,i)=>{ const n=el.querySelector('[data-cu]'); const t=(base+i*step)*1000+250;
+    setTimeout(()=>{ beep(i); if(n) countUp(n,+n.dataset.cu,900,0); else el.querySelector('.rw2-ico').animate([{scale:'1.0'},{scale:'1.25'},{scale:'1'}],{duration:450,easing:'ease-out'}); },t); });
+  const end=(base+list.length*step)*1000+500;
+  setTimeout(()=>{ burst(card,70+list.length*18); btn.classList.remove('hidden'); btn.classList.add('rw2b'); },end);
+};
 })();
 </script>
 </body>
