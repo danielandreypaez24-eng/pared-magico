@@ -5967,7 +5967,7 @@ function shopCardHtml(sh){
           <div class="shp-thumb">${it.imgCache?`<img src="${imgSrc(it.imgCache)}">`:'<span></span>'}</div>
           <div class="shp-main">
             <div class="shp-name">${esc(getObjName(it.objId))}</div>
-            <div class="shp-sub"><span class="shp-stock ${it.stock<=0?'out':''}">Stock ${it.stock}/${it.maxStock}</span><span class="shp-price">${priceHtml(it.price)}</span></div>
+            <div class="shp-sub"><span class="shp-stock ${it.stock<=0?'out':''}">Stock ${it.stock}/${it.maxStock}</span>${shpRfHtml(sh,idx,it)}<span class="shp-price">${priceHtml(it.price)}</span></div>
             <div class="shp-bar"><div style="width:${pct}%"></div></div>
           </div>
           <button class="shp-edit" onclick="editShopItemPrice('${sh.id}',${idx})" aria-label="Editar precio">${NEG_PEN}</button>
@@ -6089,9 +6089,13 @@ function editShopItemPrice(shopId, idx){
   const site = state.sites.find(s=>s.id===negView.siteId);
   const shop = site.shops.find(s=>s.id===shopId);
   const item = shop.items[idx];
+  const _rs=item.refillSec||0, _ru=_rs&&_rs%3600===0?3600:(_rs&&_rs%60===0?60:1);
   openModal(`
     <h3 class="modal-title">${esc(getObjName(item.objId))}</h3>
     <div class="field"><label>Stock máximo por episodio</label><input type="number" min="0" id="si-stock" value="${item.maxStock}"></div>
+    <div class="field"><label>Rellenar 1 unidad cada… (0 = solo se rellena al cambiar de episodio)</label>
+      <div style="display:flex;gap:8px;"><input type="number" min="0" id="si-rf" value="${_rs?_rs/_ru:0}" style="flex:1"><select id="si-rfu" style="flex:1"><option value="1" ${_ru===1?'selected':''}>segundos</option><option value="60" ${_ru===60?'selected':''}>minutos</option><option value="3600" ${_ru===3600?'selected':''}>horas</option></select></div>
+      <label class="checkrow" style="margin-top:8px;"><input type="checkbox" id="si-rfall"> Aplicar este tiempo a todos los artículos de este comercio</label></div>
     <div class="row">
       <div class="field"><label>Precio Cobre</label><input type="number" min="0" id="si-cobre" value="${item.price.cobre}"></div>
       <div class="field"><label>Precio Plata</label><input type="number" min="0" id="si-plata" value="${item.price.plata}"></div>
@@ -6106,6 +6110,9 @@ function saveShopItem(shopId, idx){
   const item = shop.items[idx];
   item.maxStock = parseInt(document.getElementById('si-stock').value)||0;
   item.stock = Math.min(item.stock, item.maxStock);
+  { const sec=Math.max(0,Math.round((parseFloat(document.getElementById('si-rf').value)||0)*(parseInt(document.getElementById('si-rfu').value)||1)));
+    const all=document.getElementById('si-rfall').checked;
+    (all?shop.items:[item]).forEach(x=>{ x.refillSec=sec; x.refillAt=null; }); }
   item.price = {cobre:parseInt(document.getElementById('si-cobre').value)||0, plata:parseInt(document.getElementById('si-plata').value)||0, oro:parseInt(document.getElementById('si-oro').value)||0};
   save(); closeModal(); renderNegocios();
 }
@@ -14732,6 +14739,38 @@ window.toggleAcc=function(){
   const b=document.querySelector('.acc-open-btn'); if(b) b.classList.toggle('on',window._accOpen);
 };
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&window._accOpen&&document.querySelector('.eq-wrap .acc-side')) toggleAcc(); });
+</script>
+<style>
+.shp-rf{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;letter-spacing:.4px;color:var(--gold-bright);font-variant-numeric:tabular-nums;padding:1px 8px;border-radius:999px;border:1px solid var(--gold-dim);background:rgba(255,200,120,.08)}
+.shp-row.rf-pop{animation:rfPop .8s ease}
+@keyframes rfPop{0%{background:rgba(120,220,140,.25)}100%{background:transparent}}
+</style>
+<script>
+/* ===== Negocios: los artículos se rellenan solos con un tiempo editable ===== */
+function shpRfFmt(t){ const h=Math.floor(t/3600), m=Math.floor(t%3600/60), x=t%60, p=n=>String(n).padStart(2,'0'); return h?h+':'+p(m)+':'+p(x):m+':'+p(x); }
+function shpRfText(it){
+  if(!(it.refillSec>0)||it.stock>=it.maxStock) return '';
+  const left=Math.max(0,Math.ceil(((it.refillAt||Date.now()+it.refillSec*1000)-Date.now())/1000));
+  return '+1 en '+shpRfFmt(left);
+}
+function shpRfHtml(sh,idx,it){ const t=shpRfText(it); return t?`<span class="shp-rf" data-s="${sh.id}" data-i="${idx}">⏳ ${t}</span>`:''; }
+function shopTickAll(){
+  if(typeof state==='undefined'||!state||!state.sites) return;
+  const now=Date.now(); let changed=false;
+  state.sites.forEach(site=>(site.shops||[]).forEach(shop=>(shop.items||[]).forEach(it=>{
+    const sec=it.refillSec|0, ms=sec*1000;
+    if(!(sec>0)||it.stock>=it.maxStock){ if(it.refillAt) it.refillAt=null; return; }
+    if(!it.refillAt) it.refillAt=now+ms;
+    while(it.refillAt<=now&&it.stock<it.maxStock){ it.stock++; it.refillAt+=ms; changed=true; }
+    if(it.stock>=it.maxStock) it.refillAt=null;
+  })));
+  if(changed){ save(); if(typeof currentSection!=='undefined'&&currentSection==='negocios'&&!document.querySelector('#modal-backdrop.show')){ try{ renderNegocios(); }catch(e){} } return; }
+  document.querySelectorAll('.shp-rf').forEach(el=>{
+    let it=null; state.sites.forEach(si=>(si.shops||[]).forEach(sh=>{ if(sh.id===el.dataset.s) it=(sh.items||[])[+el.dataset.i]; }));
+    if(it) el.textContent='⏳ '+(shpRfText(it)||'completo');
+  });
+}
+setInterval(shopTickAll,1000);
 </script>
 </body>
 </html>
