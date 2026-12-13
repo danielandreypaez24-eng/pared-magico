@@ -14499,6 +14499,12 @@ showRewardsReveal=function(list){
 .eq-wrap .acc-col{display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;gap:6px;padding:14px 16px 14px 14px;min-width:86px}
 .eq-wrap .acc-col .equip-slot{--es:58px}
 .eq-wrap .acc-col .eq-lbl{font-size:9px;letter-spacing:1px}
+/* v19.1: misma altura exacta que el panel y espacios juntos */
+.eq-wrap{margin-bottom:22px}
+.eq-wrap .eq-panel{margin-bottom:0!important}
+@media(max-width:859px){.eq-wrap{margin-bottom:14px}}
+.eq-wrap .acc-col{justify-content:center!important;gap:12px!important;min-width:80px;padding:14px 14px 14px 12px}
+.eq-wrap .acc-col .equip-slot{--es:52px}
 </style>
 <script>
 /* ===== Accesorios: panel oculto que se despliega (siempre arranca cerrado) ===== */
