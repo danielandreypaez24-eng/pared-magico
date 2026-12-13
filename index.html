@@ -14487,6 +14487,18 @@ showRewardsReveal=function(list){
 .eq-wrap .acc-side:not(.open) .acc-tab{border-left:0;border-radius:0 12px 12px 0;background:var(--ink-1)}
 .eq-wrap .acc-side.open .acc-tab{border:0;background:none;width:20px}
 @media(max-width:860px){.inv-layout{grid-template-columns:1fr!important}.eq-panel{width:100%;flex:1}}
+/* v18.1: el cajón de accesorios ocupa todo el alto del cuadrante de equipamiento */
+.eq-wrap{align-items:stretch}
+.eq-wrap .acc-side{margin-top:0!important;align-self:stretch;display:flex;align-items:stretch;gap:0;padding:0!important;border-radius:0 var(--radius-l,18px) var(--radius-l,18px) 0!important}
+.eq-wrap .acc-side:not(.open){border:0!important;background:none!important;box-shadow:none!important}
+.eq-wrap .acc-tab{min-height:0;height:100%;width:30px;border-radius:0 var(--radius-l,18px) var(--radius-l,18px) 0!important;border:1px solid var(--line);border-left:0;background:var(--ink-1)!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.eq-wrap .acc-tab span{font-size:11px;letter-spacing:3px}
+.eq-wrap .acc-tab i{font-size:18px}
+.eq-wrap .acc-side.open{background:var(--ink-1)!important;border:1px solid var(--line)!important;border-left:0!important;box-shadow:10px 8px 26px -12px rgba(0,0,0,.65)!important}
+.eq-wrap .acc-side.open .acc-tab{width:26px;background:none!important;border:0;border-radius:0!important;border-right:1px solid var(--line)}
+.eq-wrap .acc-col{display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;gap:6px;padding:14px 16px 14px 14px;min-width:86px}
+.eq-wrap .acc-col .equip-slot{--es:58px}
+.eq-wrap .acc-col .eq-lbl{font-size:9px;letter-spacing:1px}
 </style>
 <script>
 /* ===== Accesorios: panel oculto que se despliega (siempre arranca cerrado) ===== */
