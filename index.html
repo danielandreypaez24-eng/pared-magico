@@ -4207,7 +4207,7 @@ function inventarioTabHtml(){
       ${mapWallHtml()}
     </div>
     <div class="eq-wrap"><div class="panel eq-panel">
-      <div class="panel-head"><h3>Equipamiento</h3></div>
+      <div class="panel-head"><h3>Equipamiento</h3><button type="button" class="acc-open-btn ${window._accOpen?'on':''}" onclick="toggleAcc()">Accesorios</button></div>
       ${invVitalsHtml(state.activeCharacter)}
       ${(()=>{
         const eq = state.equipment[state.activeCharacter];
@@ -4217,8 +4217,7 @@ function inventarioTabHtml(){
           return `<div class="eq-cell"><div class="equip-slot ${obj?'filled':''}" ${obj?`onpointerdown="eqPress('${id}')" onpointerup="eqRelease()" onpointerleave="eqRelease()" onpointercancel="eqRelease()" oncontextmenu="return false" onclick="eqTap('${id}')"`:''}>${obj?(slotImgId(obj,(state.equipStates||{})[state.activeCharacter+':'+r.id])?`<img src="${imgSrc(slotImgId(obj,(state.equipStates||{})[state.activeCharacter+':'+r.id]))}">`:'◇'):''}</div><span class="eq-lbl">${r.label}</span></div>`;
         };
         window._accHtml=`<div class="acc-side ${window._accOpen?'open':''}">
-              <button class="acc-tab" onclick="toggleAcc()" title="Accesorios (pasivos)"><span>Accesorios</span><i>${window._accOpen?'‹':'›'}</i></button>
-              ${window._accOpen?`<div class="acc-col">${[1,2,3,4,5].map(n=>accCell(n,cell)).join('')}</div>`:''}
+              <div class="acc-drawer"><div class="acc-hd"><span>Accesorios</span><button type="button" onclick="toggleAcc()" aria-label="Cerrar accesorios">✕</button></div><div class="acc-col">${[1,2,3,4,5].map(n=>accCell(n,cell)).join('')}</div></div>
             </div>`;
         return `<div class="equip-doll">
           <div class="equip-main">
@@ -14505,11 +14504,70 @@ showRewardsReveal=function(list){
 @media(max-width:859px){.eq-wrap{margin-bottom:14px}}
 .eq-wrap .acc-col{justify-content:center!important;gap:12px!important;min-width:80px;padding:14px 14px 14px 12px}
 .eq-wrap .acc-col .equip-slot{--es:52px}
+
+/* v20.1: el inventario NO se encoge; el cajón se desliza hacia afuera con animación */
+@media(min-width:861px){.inv-layout{grid-template-columns:3fr 1fr!important}}
+.eq-panel{width:auto!important;flex:none}
+.eq-wrap{display:block!important;position:relative;z-index:6;transform:translateX(var(--accshift,0px));transition:transform .5s var(--ease)}
+.eq-wrap .acc-side,.eq-wrap .acc-side.open,.eq-wrap .acc-side:not(.open){position:absolute!important;top:0;bottom:0;right:0;left:auto;width:0;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;display:block!important;overflow:visible}
+.eq-wrap .acc-side .acc-tab{position:absolute;top:14px;bottom:14px;right:3px;left:auto;width:22px;height:auto;min-height:0;padding:0;border:1px solid var(--line);border-radius:12px!important;background:var(--glass)!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:2;transition:border-color .25s,color .25s}
+.eq-wrap .acc-side .acc-tab span{font-size:10px;letter-spacing:2.6px}
+.eq-wrap .acc-side .acc-tab i{font-size:15px}
+.eq-wrap .acc-side.open .acc-tab{border:1px solid var(--gold-dim);width:22px;border-radius:12px!important;border-right:1px solid var(--gold-dim)}
+.eq-wrap .acc-drawer{position:absolute;left:calc(100% - 2px);top:0;bottom:0;width:0;overflow:hidden;background:linear-gradient(180deg,var(--ink-2),var(--ink-1));border:1px solid var(--line);border-left:0;border-radius:0 22px 22px 0;box-shadow:10px 8px 26px -12px rgba(0,0,0,.65);opacity:0;transition:width .5s var(--ease),opacity .35s ease;z-index:1}
+.eq-wrap .acc-side:not(.open) .acc-drawer{border-width:0;box-shadow:none}
+.eq-wrap .acc-side.open .acc-drawer{width:104px;opacity:1}
+.eq-wrap .acc-drawer .acc-col{width:104px;height:100%;box-sizing:border-box;padding:14px 0 14px 8px;animation:none;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px}
+.eq-wrap .acc-drawer .acc-col .eq-cell{transform:translateX(-14px);opacity:0;transition:transform .5s var(--ease),opacity .4s ease}
+.eq-wrap .acc-side.open .acc-col .eq-cell{transform:none;opacity:1}
+.eq-wrap .acc-side.open .acc-col .eq-cell:nth-child(2){transition-delay:.05s}.eq-wrap .acc-side.open .acc-col .eq-cell:nth-child(3){transition-delay:.1s}.eq-wrap .acc-side.open .acc-col .eq-cell:nth-child(4){transition-delay:.15s}.eq-wrap .acc-side.open .acc-col .eq-cell:nth-child(5){transition-delay:.2s}
+@media(max-width:860px){.eq-wrap .acc-drawer{left:auto;right:30px;border-radius:18px;border-left:1px solid var(--line)}.eq-wrap .acc-side:not(.open) .acc-drawer{border-width:0}}
+.eq-wrap .eq-panel{background:linear-gradient(180deg,#2a1f18,#1e1611)!important;backdrop-filter:none!important}
+.eq-wrap.shifted .eq-panel{box-shadow:-18px 0 34px -14px rgba(0,0,0,.75)}
+@media(prefers-reduced-motion:reduce){.eq-wrap,.eq-wrap .acc-drawer,.eq-wrap .acc-col .eq-cell{transition:none!important}}
+
+/* v22: el cajón de accesorios va ENCIMA del cuadrante de equipamiento (como una viñeta); nada se mueve ni se encoge */
+.acc-tab{display:none!important}
+.eq-wrap{transform:none!important;transition:none!important}
+.eq-wrap .acc-side,.eq-wrap .acc-side.open,.eq-wrap .acc-side:not(.open){position:absolute!important;inset:0!important;width:auto!important;pointer-events:none;z-index:30;overflow:hidden;border-radius:22px!important}
+.eq-wrap .acc-drawer{pointer-events:auto;position:absolute!important;left:auto!important;right:0!important;top:0;bottom:0;width:0;overflow:hidden;opacity:1;background:linear-gradient(180deg,#2d2119,#1f1712);border:1px solid var(--gold-dim);border-right:0;border-radius:22px 0 0 22px!important;box-shadow:-16px 0 32px -12px rgba(0,0,0,.75);transition:width .45s var(--ease)}
+.eq-wrap .acc-side:not(.open) .acc-drawer{border-width:0;box-shadow:none}
+.eq-wrap .acc-side.open .acc-drawer{width:124px}
+.eq-wrap .acc-drawer .acc-hd{display:flex;align-items:center;justify-content:space-between;gap:6px;width:124px;box-sizing:border-box;padding:16px 12px 8px 16px;font:700 10px var(--font-body);letter-spacing:2px;text-transform:uppercase;color:var(--gold-bright)}
+.eq-wrap .acc-drawer .acc-hd button{background:none;border:1px solid var(--line);color:var(--text-low);width:22px;height:22px;border-radius:50%;font-size:10px;line-height:1;cursor:pointer;flex:none}
+.eq-wrap .acc-drawer .acc-hd button:hover{color:var(--gold-bright);border-color:var(--gold-dim)}
+.eq-wrap .acc-drawer .acc-col{width:124px!important;height:calc(100% - 46px)!important;padding:6px 8px 14px 14px!important;justify-content:center;gap:12px}
+.acc-open-btn{margin-left:auto;background:var(--glass);border:1px solid var(--line);color:var(--text-mid);font:700 10px var(--font-body);letter-spacing:1.4px;text-transform:uppercase;padding:6px 12px;border-radius:999px;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
+.acc-open-btn:hover,.acc-open-btn.on{color:var(--gold-bright);border-color:var(--gold-dim)}
+.eq-panel .panel-head{position:static}
+.acc-open-btn{position:absolute;top:18px;right:18px;margin:0;padding:5px 11px}
+.eq-wrap .acc-side.open .acc-drawer{width:140px}
+.eq-wrap .acc-drawer .acc-hd{width:140px;letter-spacing:1.4px;padding:16px 14px 6px 16px}
+.eq-wrap .acc-drawer .acc-col{width:140px!important;justify-content:flex-start!important;padding-top:50px!important;gap:14px!important}
 </style>
 <script>
 /* ===== Accesorios: panel oculto que se despliega (siempre arranca cerrado) ===== */
 window._accOpen=false;
-window.toggleAcc=function(){ window._accOpen=!window._accOpen; renderInvTabContent(); };
+window.toggleAcc=function(){
+  window._accOpen=!window._accOpen;
+  const side=document.querySelector('.eq-wrap .acc-side'); if(!side){ renderInvTabContent(); return; }
+  side.classList.toggle('open',window._accOpen);
+  const i=side.querySelector('.acc-tab i'); if(i) i.textContent=window._accOpen?'‹':'›';
+  accShift();
+};
+/* el cajón sale hacia la derecha; si no hay sitio en pantalla, el cuadrante se desliza suavemente hacia la izquierda (el inventario no se encoge) */
+window.accShift=function(){
+  const w=document.querySelector('.eq-wrap'); if(!w) return;
+  let sh=0;
+  if(window._accOpen && innerWidth>860){
+    const p=w.querySelector('.eq-panel').getBoundingClientRect(), cur=parseFloat(w.style.getPropertyValue('--accshift'))||0, dw=104;
+    const right=p.right-cur+dw, over=right-(innerWidth-10);
+    sh=over>0?-over:0;
+  }
+  w.style.setProperty('--accshift',sh+'px'); w.classList.toggle('shifted',sh<0);
+};
+{ const _r=renderInvTabContent; renderInvTabContent=function(){ const r=_r.apply(this,arguments); if(window._accOpen){ const w=document.querySelector('.eq-wrap'); if(w){ w.style.transition='none'; accShift(); void w.offsetWidth; w.style.transition=''; } } return r; }; }
+window.addEventListener('resize',()=>{ if(window._accOpen) accShift(); });
 window.accCell=function(n,cell){
   const id='acc'+n, eq=state.equipment[state.activeCharacter]||{};
   if(eq[id]) return cell(id);
@@ -14663,6 +14721,17 @@ document.addEventListener('pointerup',e=>end(e,false));
 document.addEventListener('pointercancel',e=>end(e,true));
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') end(e,true); });
 })();
+</script>
+<script>
+/* v22: sin desplazamientos; solo abrir/cerrar el cajón encima */
+window.accShift=function(){};
+window.toggleAcc=function(){
+  window._accOpen=!window._accOpen;
+  const side=document.querySelector('.eq-wrap .acc-side'); if(!side){ renderInvTabContent(); return; }
+  side.classList.toggle('open',window._accOpen);
+  const b=document.querySelector('.acc-open-btn'); if(b) b.classList.toggle('on',window._accOpen);
+};
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&window._accOpen&&document.querySelector('.eq-wrap .acc-side')) toggleAcc(); });
 </script>
 </body>
 </html>
