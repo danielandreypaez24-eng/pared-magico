@@ -4206,7 +4206,7 @@ function inventarioTabHtml(){
       <div class="slot-grid">${cells.join('')}</div>
       ${mapWallHtml()}
     </div>
-    <div class="panel">
+    <div class="eq-wrap"><div class="panel eq-panel">
       <div class="panel-head"><h3>Equipamiento</h3></div>
       ${invVitalsHtml(state.activeCharacter)}
       ${(()=>{
@@ -4216,14 +4216,14 @@ function inventarioTabHtml(){
           const obj = eq[id] ? state.globalObjects.find(o=>o.id===eq[id]) : null;
           return `<div class="eq-cell"><div class="equip-slot ${obj?'filled':''}" ${obj?`onpointerdown="eqPress('${id}')" onpointerup="eqRelease()" onpointerleave="eqRelease()" onpointercancel="eqRelease()" oncontextmenu="return false" onclick="eqTap('${id}')"`:''}>${obj?(slotImgId(obj,(state.equipStates||{})[state.activeCharacter+':'+r.id])?`<img src="${imgSrc(slotImgId(obj,(state.equipStates||{})[state.activeCharacter+':'+r.id]))}">`:'◇'):''}</div><span class="eq-lbl">${r.label}</span></div>`;
         };
+        window._accHtml=`<div class="acc-side ${window._accOpen?'open':''}">
+              <button class="acc-tab" onclick="toggleAcc()" title="Accesorios (pasivos)"><span>Accesorios</span><i>${window._accOpen?'‹':'›'}</i></button>
+              ${window._accOpen?`<div class="acc-col">${[1,2,3,4,5].map(n=>accCell(n,cell)).join('')}</div>`:''}
+            </div>`;
         return `<div class="equip-doll">
           <div class="equip-main">
             <div class="equip-col">${['casco','pechera','pantalones','botas'].map(cell).join('')}</div>
             <div class="equip-col">${cell('capa')}${cell('arma')}${cell('mano2')}</div>
-            <div class="acc-side ${window._accOpen?'open':''}">
-              <button class="acc-tab" onclick="toggleAcc()" title="Accesorios (pasivos)"><span>Accesorios</span><i>${window._accOpen?'‹':'›'}</i></button>
-              ${window._accOpen?`<div class="acc-col">${[1,2,3,4,5].map(n=>accCell(n,cell)).join('')}</div>`:''}
-            </div>
           </div>
           <div class="equip-sep"><span>Amuletos</span></div>
           <div class="equip-amulets">${cell('amuleto1')}${cell('amuleto2')}</div>
@@ -4232,7 +4232,7 @@ function inventarioTabHtml(){
       <div class="char-select">
         ${state.players.map(pl=>`<button class="char-btn ${state.activeCharacter===pl.id?'active':''}" onclick="setActiveCharacter('${pl.id}')">${esc(pl.name)}</button>`).join('')}
       </div>
-    </div>
+    </div>${window._accHtml||''}</div>
   </div>`;
 }
 function invVitalsHtml(pid){
@@ -14478,6 +14478,15 @@ showRewardsReveal=function(list){
 .acc-col .equip-slot{--es:46px}
 .acc-col .eq-lbl{font-size:8px;letter-spacing:.8px}
 @keyframes accIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+
+.inv-layout{grid-template-columns:minmax(0,1fr) auto!important}
+.eq-wrap{display:flex;align-items:flex-start}
+.eq-panel{flex:none;width:clamp(252px,21vw,300px)}
+.eq-wrap .acc-side{margin-top:104px;margin-left:-1px;padding:8px 8px 8px 6px;border:1px solid var(--line);border-left:0;border-radius:0 16px 16px 0;background:var(--ink-1);box-shadow:8px 6px 22px -10px rgba(0,0,0,.6);position:relative;z-index:1}
+.eq-wrap .acc-side:not(.open){padding:0;border-radius:0 12px 12px 0;background:none;box-shadow:none}
+.eq-wrap .acc-side:not(.open) .acc-tab{border-left:0;border-radius:0 12px 12px 0;background:var(--ink-1)}
+.eq-wrap .acc-side.open .acc-tab{border:0;background:none;width:20px}
+@media(max-width:860px){.inv-layout{grid-template-columns:1fr!important}.eq-panel{width:100%;flex:1}}
 </style>
 <script>
 /* ===== Accesorios: panel oculto que se despliega (siempre arranca cerrado) ===== */
