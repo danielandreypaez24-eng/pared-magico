@@ -2806,7 +2806,8 @@ const PERSONAJES = ['Sergio','Thiago','Dilan','Jugador 4'];
 const PLAYER_IDS = ['p1','p2','p3','p4'];
 const RANURAS_EQUIPO = [
   {id:'casco', label:'Casco'}, {id:'pechera', label:'Pechera'}, {id:'pantalones', label:'Pantalones'},
-  {id:'botas', label:'Botas'}, {id:'capa', label:'Capa'}, {id:'arma', label:'Arma'}, {id:'amuleto1', label:'Amuleto'}, {id:'amuleto2', label:'Amuleto'}
+  {id:'botas', label:'Botas'}, {id:'capa', label:'Capa'}, {id:'arma', label:'Mano 1'}, {id:'amuleto1', label:'Amuleto'}, {id:'amuleto2', label:'Amuleto'}, {id:'mano2', label:'Mano 2'},
+  {id:'acc1', label:'Esp. 1'}, {id:'acc2', label:'Esp. 2'}, {id:'acc3', label:'Esp. 3'}, {id:'acc4', label:'Esp. 4'}, {id:'acc5', label:'Esp. 5'}
 ];
 const ATRIBUTOS = ['fuerza','agilidad','inteligencia','salud','magia','defensa','velocidad'];
 
@@ -4188,13 +4189,14 @@ function renderInvTabContent(){
 function inventarioTabHtml(){
   const slots = state.inventory.slots;
   const cells = [];
-  for(let i=0;i<state.inventory.capacity;i++){
-    const s = slots[i];
+  const _lay = invLayout();
+  for(let c=0;c<state.inventory.capacity;c++){
+    const i = _lay[c], s = i!=null ? slots[i] : null;
     if(s){
       const obj = state.globalObjects.find(o=>o.id===s.objId);
-      cells.push(`<div class="slot filled" onmouseenter="showTooltip(event,'${s.objId}',${i})" onmouseleave="hideTooltip()" onclick="openItemDetail(${i})">
+      cells.push(`<div class="slot filled" data-cell="${c}" data-si="${i}" onmouseenter="showTooltip(event,'${s.objId}',${i})" onmouseleave="hideTooltip()" onclick="openItemDetail(${i})">
         ${slotImgId(obj,s.state,s)?`<img src="${imgSrc(slotImgId(obj,s.state,s))}">`:'◇'}${s.qty>1?`<span class="qty">x${s.qty}</span>`:''}${usesMax(obj)?`<span class="qty" style="right:auto;left:3px;bottom:auto;top:3px;font-size:10px;padding:0 4px;">${usesLeft(obj,s)}/${usesMax(obj)}</span>`:''}</div>`);
-    } else cells.push('<div class="slot"></div>');
+    } else cells.push(`<div class="slot" data-cell="${c}"></div>`);
   }
   return `
   <div class="inv-layout">
@@ -4217,7 +4219,11 @@ function inventarioTabHtml(){
         return `<div class="equip-doll">
           <div class="equip-main">
             <div class="equip-col">${['casco','pechera','pantalones','botas'].map(cell).join('')}</div>
-            <div class="equip-col">${cell('capa')}${cell('arma')}</div>
+            <div class="equip-col">${cell('capa')}${cell('arma')}${cell('mano2')}</div>
+            <div class="acc-side ${window._accOpen?'open':''}">
+              <button class="acc-tab" onclick="toggleAcc()" title="Accesorios (pasivos)"><span>Accesorios</span><i>${window._accOpen?'‹':'›'}</i></button>
+              ${window._accOpen?`<div class="acc-col">${[1,2,3,4,5].map(n=>accCell(n,cell)).join('')}</div>`:''}
+            </div>
           </div>
           <div class="equip-sep"><span>Amuletos</span></div>
           <div class="equip-amulets">${cell('amuleto1')}${cell('amuleto2')}</div>
@@ -4296,7 +4302,7 @@ function showAbilityPopover(ev, monsterId, abilityIdx){
 }
 
 function subtypeLabel(subtype){
-  const map = {casco:'Casco', pechera:'Pechera', pantalones:'Pantalones', botas:'Botas', capa:'Capa', amuleto:'Amuleto'};
+  const map = {casco:'Casco', pechera:'Pechera', pantalones:'Pantalones', botas:'Botas', capa:'Capa', amuleto:'Amuleto', mano2:'Mano secundaria', accesorio:'Accesorio'};
   return map[subtype] || subtype;
 }
 // Cuerpo reutilizable de ficha de objeto (inventario y catálogo global comparten este diseño).
@@ -4357,7 +4363,8 @@ function openItemDetail(slotIdx){
   openModal(`
     ${objectModalBody(obj, slot.state, slot)}
     <div class="power-modal-actions">
-      ${canEquip?`<button class="btn gold" style="flex:1;" onclick="equipFromSlot(${slotIdx})">Equipar</button>`:''}
+      ${canEquip?`<button class="btn gold" style="flex:1;" onclick="equipFromSlot(${slotIdx})">${obj.category==='arma'&&obj.offhand?'Mano 1':'Equipar'}</button>`:''}
+      ${obj.category==='arma'&&obj.offhand?`<button class="btn gold" style="flex:1;" onclick="equipFromSlot(${slotIdx},'mano2')">Mano 2</button>`:''}
       ${canUse?`<button class="btn green" style="flex:1;" onclick="useFromSlot(${slotIdx})">${useLabel}</button>`:''}
       <button class="btn red" style="flex:1;" onclick="dropFromSlot(${slotIdx})">Tirar</button>
     </div>
@@ -4369,9 +4376,9 @@ function categoryLabel(c){
   const map = {equipamiento:'Equipamiento', arma:'Arma', pergamino:'Pergamino', libro:'Libro', fragmento_base:'Fragmento Base', fragmento_tipo:'Fragmento', consumible:'Consumible', gema:'Gema', llave:'Llave', clave:'Objeto Clave', mapa:'Mapa', artefacto:'Artefacto', material:'Material', pocion:'Poción'};
   return map[c]||c;
 }
-function equipFromSlot(slotIdx){
+function equipFromSlot(slotIdx, hand){
   const slot = state.inventory.slots[slotIdx]; const obj = state.globalObjects.find(o=>o.id===slot.objId);
-  let ranura = obj.category==='arma' ? 'arma' : obj.subtype; // casco, pechera, pantalones, botas, capa, amuleto, arma
+  let ranura = obj.category==='arma' ? ((hand==='mano2'&&obj.offhand)?'mano2':'arma') : (obj.subtype==='accesorio' ? 'acc'+(obj.accSlot||1) : obj.subtype); // casco, pechera, pantalones, botas, capa, amuleto, arma
   if(ranura==='amuleto'){ ranura = state.equipment[state.activeCharacter].amuleto1? 'amuleto2':'amuleto1'; }
   if(!RANURAS_EQUIPO.find(r=>r.id===ranura)){ toast('Este objeto no es equipable', true); return; }
   state.equipStates = state.equipStates || {};
@@ -4797,7 +4804,7 @@ function openCreateObjectModal(editId){
     <div class="field"><label>Categoría</label><select id="o-category" onchange="onCategoryChange()">
       <optgroup label="Equipamiento">
         <option value="equip-casco">Casco</option><option value="equip-pechera">Pechera</option><option value="equip-pantalones">Pantalones</option>
-        <option value="equip-botas">Botas</option><option value="equip-capa">Capa</option><option value="equip-amuleto">Amuleto</option>
+        <option value="equip-botas">Botas</option><option value="equip-capa">Capa</option><option value="equip-amuleto">Amuleto</option><option value="equip-mano2">Mano 2 · objeto especial</option><option value="equip-accesorio">Accesorio (pasivo)</option>
       </optgroup>
       <option value="estados">★ Objeto con Estados</option>
       <option value="arma">Arma</option>
@@ -4833,10 +4840,11 @@ function prefillObjectForm(o){
   if(o.stateful){ _newObjTemp.baseKey = baseKey; setv('o-base-cat', baseKey); onCategoryChange(baseKey,'o-base-fields'); }
   if(o.category==='equipamiento'){
     setv('o-defense', o.defense||0);
+    if(o.subtype==='accesorio'||o.subtype==='mano2'){ if(o.subtype==='accesorio') setv('o-accslot', o.accSlot||1); const P=o.passive||{}; setv('o-ph', P.hp||0); setv('o-pm', P.mp||0); setv('o-psh', (P.shield&&P.shield.amount)||0); setv('o-pshe', (P.shield&&P.shield.every)||30); setv('o-grant', o.grantPower||''); }
     if(o.combat) ATRIBUTOS.forEach(a=>setv('o-attr-'+a, o.combat[a]||0));
     renderAbilityChips();
     const cr=document.getElementById('o-craftable'); if(cr && o.craftable){ cr.checked=true; toggleEquipCraft(); }
-  } else if(o.category==='arma'){ setv('o-damage', o.damage||0);
+  } else if(o.category==='arma'){ setv('o-damage', o.damage||0); { const oh=document.getElementById('o-offhand'); if(oh) oh.checked=!!o.offhand; }
   } else if(o.category==='libro'){ setv('o-linked-power', o.linkedPower||''); setv('o-linked-book', o.linkedBook||'');
   } else if(o.category==='fragmento_base'){ setv('o-frag-total', o.fragmentTotal); setv('o-frag-final', o.finalObjectId||'');
   } else if(o.category==='fragmento_tipo'){ setv('o-frag-base', o.fragmentBaseId);
@@ -4852,7 +4860,7 @@ function prefillObjectForm(o){
 }
 const OBJ_BASE_OPTS = `<optgroup label="Equipamiento">
         <option value="equip-casco">Casco</option><option value="equip-pechera">Pechera</option><option value="equip-pantalones">Pantalones</option>
-        <option value="equip-botas">Botas</option><option value="equip-capa">Capa</option><option value="equip-amuleto">Amuleto</option>
+        <option value="equip-botas">Botas</option><option value="equip-capa">Capa</option><option value="equip-amuleto">Amuleto</option><option value="equip-mano2">Mano 2 · objeto especial</option><option value="equip-accesorio">Accesorio (pasivo)</option>
       </optgroup>
       <option value="arma">Arma</option><option value="material">Material</option><option value="artefacto">Artefacto</option>
       <option value="pocion">Poción</option><option value="consumible">Consumible</option><option value="gema">Gema</option><option value="llave">Llave</option>`;
@@ -4868,7 +4876,8 @@ function onCategoryChange(forceCat, hostId){
   if(!host) return;
   if(cat==='estados'){ renderStatesUI(host); return; }
   if(cat.startsWith('equip-')){
-    const isCapaAmuleto = cat==='equip-capa'||cat==='equip-amuleto';
+    const isAcc = cat==='equip-accesorio', isPas = isAcc||cat==='equip-mano2';
+    const isCapaAmuleto = cat==='equip-capa'||cat==='equip-amuleto'||cat==='equip-mano2'||isAcc;
     host.innerHTML = `
       <div class="divider-label">Equipamiento</div>
       <div class="field"><label>Defensa</label><input type="number" min="0" id="o-defense" value="0"></div>
@@ -4880,6 +4889,18 @@ function onCategoryChange(forceCat, hostId){
           <button class="btn small" style="margin-top:8px;" onclick="openAddIngredient()">+ Agregar Ingredientes</button>
         </div>
       </div>`}
+      ${isAcc? `
+        <div class="divider-label">Accesorio</div>
+        <div class="field"><label>Espacio donde se equipa</label><select id="o-accslot">${[1,2,3,4,5].map(n=>`<option value="${n}">Espacio ${n}</option>`).join('')}</select></div>`:''}
+      ${isPas? `
+        <div class="divider-label">Pasivas (mientras esté equipado)</div>
+        <div class="grid cols-2">
+          <div class="field"><label>+ HP máximo</label><input type="number" min="0" id="o-ph" value="0"></div>
+          <div class="field"><label>+ MP máximo</label><input type="number" min="0" id="o-pm" value="0"></div>
+          <div class="field"><label>Escudo (cantidad)</label><input type="number" min="0" id="o-psh" value="0"></div>
+          <div class="field"><label>Escudo nuevo cada (segundos)</label><input type="number" min="1" id="o-pshe" value="30"></div>
+        </div>
+        <div class="field"><label>Otorga el poder (se bloquea si no está equipado)</label><select id="o-grant"><option value="">— Ninguno —</option>${(state.powers||[]).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>`:''}
       ${isCapaAmuleto? `
         <div class="divider-label">Atributos de Combate</div>
         <div class="grid cols-2">
@@ -4906,6 +4927,7 @@ function onCategoryChange(forceCat, hostId){
     host.innerHTML = `
       <div class="divider-label">Arma</div>
       <div class="field"><label>Daño</label><input type="number" min="0" id="o-damage" value="0"></div>
+      <label class="checkrow"><input type="checkbox" id="o-offhand"> Se puede usar también en la mano secundaria (Mano 2)</label>
     `;
   } else if(cat==='libro'){
     host.innerHTML = `<div class="field"><label>Vincular Libro (Historia)</label><select id="o-linked-book"><option value="">— Ninguno —</option>${state.books.map(b=>`<option value="${b.id}">${esc(b.numeral+'. '+b.name)}</option>`).join('')}</select><div style="font-size:11px;color:var(--text-low);margin-top:4px;">El libro queda oculto en Historia hasta que el jugador presione Abrir en este objeto.</div></div><div class="field"><label>Vincular Poder (opcional)</label><select id="o-linked-power"><option value="">— Ninguno —</option>${state.powers.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>`;
@@ -5020,12 +5042,19 @@ function saveNewObject(){
       if(!_newObjTemp.ingredients.length){ toast('Agrega al menos un ingrediente para poder craftearlo', true); return; }
       obj.craftable = true; obj.ingredients = _newObjTemp.ingredients.slice();
     }
-    if(subtype==='capa'||subtype==='amuleto'){
+    if(subtype==='accesorio'||subtype==='mano2'){
+      const gi=id=>Math.max(0,parseInt(document.getElementById(id).value)||0);
+      if(subtype==='accesorio') obj.accSlot = Math.max(1,Math.min(5,parseInt(document.getElementById('o-accslot').value)||1));
+      obj.passive = {hp:gi('o-ph'), mp:gi('o-pm'), shield:{amount:gi('o-psh'), every:Math.max(1,gi('o-pshe')||30)}};
+      obj.grantPower = document.getElementById('o-grant').value || null;
+    }
+    if(subtype==='capa'||subtype==='amuleto'||subtype==='mano2'||subtype==='accesorio'){
       obj.combat = Object.fromEntries(ATRIBUTOS.map(a=>[a, parseInt(document.getElementById('o-attr-'+a).value)||0]));
       obj.abilities = _newObjTemp.abilities.slice();
     }
   } else if(category==='arma'){
     obj.damage = parseInt(document.getElementById('o-damage').value)||0;
+    obj.offhand = !!(document.getElementById('o-offhand')||{}).checked;
   } else if(category==='consumible' && !isStates){
     const un = Math.max(1, Math.min(20, parseInt((document.getElementById('o-uses')||{}).value)||1));
     if(un>1){ obj.uses = un; obj.useImgs = Array.from({length:un}, (_,k)=>(_newObjTemp.useImgs||[])[k]||null); }
@@ -6391,10 +6420,10 @@ function totalDamage(playerId){ return damageBreakdown(playerId).total; }
 
 /* ===== Vida y maná actuales (las pociones los restauran) ===== */
 function vitalMax(pid){
-  const px=pxpOf(pid), eq=state.equipment[pid]||{}; let sal=0, mag=0;
-  Object.values(eq).forEach(id=>{ if(!id) return; const o=state.globalObjects.find(x=>x.id===id); if(o&&o.combat){ sal+=o.combat.salud||0; mag+=o.combat.magia||0; } });
+  const px=pxpOf(pid), eq=state.equipment[pid]||{}; let sal=0, mag=0, fh=0, fm=0;
+  Object.values(eq).forEach(id=>{ if(!id) return; const o=state.globalObjects.find(x=>x.id===id); if(o&&o.combat){ sal+=o.combat.salud||0; mag+=o.combat.magia||0; } if(o&&o.passive){ fh+=o.passive.hp||0; fm+=o.passive.mp||0; } });
   sal+=(px.alloc.salud||0); mag+=(px.alloc.magia||0);
-  return {hp:20+(px.level-1)*2+sal*5, mp:40+(px.level-1)+mag*2};
+  return {hp:20+(px.level-1)*2+sal*5+fh, mp:40+(px.level-1)+mag*2+fm};
 }
 function vitalsOf(pid){
   state.vitals=state.vitals||{}; const m=vitalMax(pid);
@@ -6424,17 +6453,18 @@ function openCharacterSheet(playerId){
   const name = player ? player.name : playerId;
   const eq = state.equipment[playerId] || {};
   const bonuses = Object.fromEntries(ATRIBUTOS.map(a=>[a,0]));
-  let hpBonus=0, mpBonus=0;
+  let hpBonus=0, mpBonus=0, flatHp=0, flatMp=0;
   Object.values(eq).forEach(objId=>{
     if(!objId) return;
     const obj = state.globalObjects.find(o=>o.id===objId); if(!obj) return;
     if(obj.combat) ATRIBUTOS.forEach(a=>bonuses[a]+=obj.combat[a]||0);
     if(obj.defense) bonuses.defensa += obj.defense;
+    if(obj.passive){ flatHp+=obj.passive.hp||0; flatMp+=obj.passive.mp||0; }
   });
   const px = pxpOf(playerId);
   const equipB = {...bonuses};                                       // solo lo que viene del equipo (armaduras, etc.)
   ATRIBUTOS.forEach(a=>{ bonuses[a] += (px.alloc[a]||0); });      // puntos de atributo asignados (permanentes)
-  hpBonus = bonuses.salud*5; mpBonus = bonuses.magia*2;
+  hpBonus = bonuses.salud*5+flatHp; mpBonus = bonuses.magia*2+flatMp;
   const hpBase=20+(px.level-1)*2, mpBase=40+(px.level-1);          // cada nivel: +2 HP, +1 MP
   const needNow = levelNeed(px.level), lvPct = needNow? Math.min(100,Math.round(px.xp/needNow*100)) : 100;
   const hpTotal = hpBase+hpBonus, mpTotal = mpBase+mpBonus;
@@ -14423,6 +14453,188 @@ showRewardsReveal=function(list){
   const end=(base+list.length*step)*1000+500;
   setTimeout(()=>{ burst(card,70+list.length*18); btn.classList.remove('hidden'); btn.classList.add('rw2b'); },end);
 };
+})();
+</script>
+<style>
+.acc-toggle{background:none;border:0;cursor:pointer;width:100%;padding:0;margin-top:10px}
+.acc-toggle .acc-chev{font-style:normal;font-size:12px;transition:transform .3s var(--ease);color:var(--text-low)}
+.acc-toggle.open .acc-chev{transform:rotate(180deg)}
+.acc-toggle:hover span{color:var(--gold-bright)}
+.equip-accs{display:flex;flex-wrap:wrap;gap:10px 10px;justify-content:center;max-width:240px;margin:8px auto 0;animation:accIn .35s var(--ease) both}
+@keyframes accIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.equip-accs .equip-slot{--es:52px}
+.equip-slot .acc-sil{position:absolute;inset:0;margin:auto;width:62%;height:62%;object-fit:contain;filter:brightness(0) invert(.55) sepia(.6);opacity:.28;pointer-events:none;border-radius:0!important}
+.equip-slot.acc-ph{position:relative}
+.equip-slot.acc-ph::before{display:none}
+.eq-lbl .acc-n{color:var(--gold)}
+
+.equip-main:has(.acc-side){gap:14px}
+.acc-side{display:flex;align-items:center;gap:8px}
+.acc-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:24px;min-height:112px;padding:8px 0;border-radius:12px;border:1px solid var(--line);background:var(--glass);color:var(--text-low);cursor:pointer;transition:color .2s,border-color .2s,background .2s}
+.acc-tab span{writing-mode:vertical-rl;font-size:9.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase}
+.acc-tab i{font-style:normal;font-size:13px;line-height:1}
+.acc-tab:hover,.acc-side.open .acc-tab{color:var(--gold-bright);border-color:var(--gold-dim)}
+.acc-col{display:flex;flex-direction:column;gap:8px;animation:accIn .35s var(--ease) both}
+.acc-col .equip-slot{--es:46px}
+.acc-col .eq-lbl{font-size:8px;letter-spacing:.8px}
+@keyframes accIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+</style>
+<script>
+/* ===== Accesorios: panel oculto que se despliega (siempre arranca cerrado) ===== */
+window._accOpen=false;
+window.toggleAcc=function(){ window._accOpen=!window._accOpen; renderInvTabContent(); };
+window.accCell=function(n,cell){
+  const id='acc'+n, eq=state.equipment[state.activeCharacter]||{};
+  if(eq[id]) return cell(id);
+  const cands=state.globalObjects.filter(o=>o.category==='equipamiento'&&o.subtype==='accesorio'&&(o.accSlot||1)===n);
+  const withImg=cands.find(o=>slotImgId(o)&&imgSrc(slotImgId(o)));
+  const sil=withImg?`<img class="acc-sil" src="${imgSrc(slotImgId(withImg))}" alt="">`:'';
+  const tip=cands.length?cands.map(o=>o.name).join(', '):'Sin accesorios creados para este espacio';
+  return `<div class="eq-cell" title="${esc(tip)}"><div class="equip-slot acc-ph">${sil}</div><span class="eq-lbl">Esp. <span class="acc-n">${n}</span></span></div>`;
+};
+</script>
+<style>
+.ipw-empty.locked{display:grid;place-items:center;border:1px solid var(--line);background:repeating-linear-gradient(135deg,rgba(255,255,255,.03) 0 6px,transparent 6px 12px);font-size:15px;opacity:.75;cursor:help}
+.pas-box{margin:10px 0 14px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--glass);text-align:left;font-size:12.5px;line-height:1.55}
+.pas-box b{color:var(--gold-bright)}
+</style>
+<script>
+/* ===== Pasivas de equipo: escudo periódico y poderes otorgados ===== */
+(function(){
+const objById=id=>state.globalObjects.find(x=>x.id===id);
+/* efecto virtual del escudo pasivo */
+const _fg=fxGet;
+fxGet=function(id){
+  if(typeof id==='string'&&id.indexOf('pshield:')===0){
+    const o=objById(id.slice(8)), sh=o&&o.passive&&o.passive.shield; if(!sh||!(sh.amount>0)) return null;
+    return {id,name:'Escudo · '+o.name,img:o.img,type:'shield',amount:sh.amount,duration:0,desc:'Se recrea cada '+sh.every+' s'};
+  }
+  return _fg(id);
+};
+const grantors=pid=>state.globalObjects.filter(o=>o.grantPower===pid);
+const hasGrant=(pid,powerId)=>{ const g=grantors(powerId).map(o=>o.id); return Object.values((state.equipment||{})[pid]||{}).some(x=>x&&g.indexOf(x)>=0); };
+const gated=powerId=>grantors(powerId).length>0;
+window.pwLocked=(pid,powerId)=>gated(powerId)&&!hasGrant(pid,powerId);
+/* equipar / desequipar */
+const _fe=fxOnEquip;
+fxOnEquip=function(pid,obj,slot){
+  state.fxActive=state.fxActive||{}; state.fxActive[pid]=fxList(pid).filter(x=>x.src!=='pas:'+slot);
+  state.pshT=state.pshT||{}; delete state.pshT[pid+':'+slot];
+  _fe.apply(this,arguments);
+  if(obj.grantPower){
+    const p=state.powers.find(x=>x.id===obj.grantPower);
+    if(p){ const pins=(state.pinnedPowers[pid]=state.pinnedPowers[pid]||[null,null,null,null]);
+      if(pins.indexOf(p.id)<0){ const k=pins.indexOf(null); if(k>=0) pins[k]=p.id; }
+      toast('Poder disponible mientras lo lleves: '+p.name); }
+  }
+};
+const _fu=fxOnUnequip;
+fxOnUnequip=function(pid,slot){
+  _fu.apply(this,arguments);
+  state.fxActive[pid]=fxList(pid).filter(x=>x.src!=='pas:'+slot);
+  if(state.pshT) delete state.pshT[pid+':'+slot];
+};
+/* temporizador del escudo */
+setInterval(()=>{ try{
+  if(typeof state==='undefined'||!state||!state.equipment) return; state.pshT=state.pshT||{}; let dirty=false;
+  Object.keys(state.equipment).forEach(pid=>{ const eq=state.equipment[pid]||{};
+    Object.keys(eq).forEach(slot=>{ const oid=eq[slot], o=oid&&objById(oid), sh=o&&o.passive&&o.passive.shield, k=pid+':'+slot;
+      if(!sh||!(sh.amount>0)){ delete state.pshT[k]; return; }
+      if(fxList(pid).some(i=>i.src==='pas:'+slot&&i.shield>0)){ state.pshT[k]=sh.every; return; }
+      if(state.pshT[k]==null) state.pshT[k]=sh.every;
+      if(--state.pshT[k]<=0){ fxApply(pid,'pshield:'+o.id,'pas:'+slot); state.pshT[k]=sh.every; dirty=true; }
+    }); });
+  if(dirty){ save(); fxRefreshUI(); }
+}catch(e){} },1000);
+/* poderes bloqueados / disponibles */
+const _ipi=invPwInfo;
+invPwInfo=function(pid,kind,id){
+  if(kind==='g'&&gated(id)){
+    if(!hasGrant(pid,id)) return null;
+    const p=state.powers.find(x=>x.id===id);
+    if(p&&!p.unlocked){ p.unlocked=true; try{ return _ipi.apply(this,arguments); } finally{ p.unlocked=false; } }
+  }
+  return _ipi.apply(this,arguments);
+};
+const _ipc=invPwCell;
+invPwCell=function(pid,kind,id){
+  if(kind==='g'&&id&&pwLocked(pid,id)){
+    const p=state.powers.find(x=>x.id===id), n=grantors(id).map(o=>o.name).join(' o ');
+    return '<div class="ipw-empty locked" title="'+esc((p?p.name:'Poder')+' · bloqueado: equipa '+n)+'">🔒</div>';
+  }
+  return _ipc.apply(this,arguments);
+};
+const _fup=fightUsePower;
+fightUsePower=function(kind,id){
+  if(kind==='g'&&state.fight&&pwLocked(state.fight.sel,id)){ toast('Poder bloqueado: equipa '+grantors(id).map(o=>o.name).join(' o '),true); return; }
+  return _fup.apply(this,arguments);
+};
+/* resumen de pasivas en la ficha del objeto */
+const _omb=objectModalBody;
+objectModalBody=function(o){
+  let h=_omb.apply(this,arguments); const P=o&&o.passive, L=[];
+  if(P){ if(P.hp) L.push('<b>+'+P.hp+'</b> HP máximo'); if(P.mp) L.push('<b>+'+P.mp+'</b> MP máximo');
+    if(P.shield&&P.shield.amount) L.push('Escudo de <b>'+P.shield.amount+'</b> cada <b>'+P.shield.every+' s</b>'); }
+  if(o&&o.grantPower){ const p=state.powers.find(x=>x.id===o.grantPower); if(p) L.push('Otorga el poder <b>'+esc(p.name)+'</b> mientras esté equipado'); }
+  return L.length? h+'<div class="pas-box">'+L.join('<br>')+'</div>' : h;
+};
+})();
+</script>
+<style>
+#inv-tab-content .slot-grid .slot.filled{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+#inv-tab-content .slot-grid .slot.filled img{-webkit-user-drag:none;user-drag:none}
+.slot.drag-src{opacity:.28;transform:scale(.94)}
+.slot.drop-ok{outline:2px solid var(--gold);outline-offset:-2px;background:rgba(255,200,120,.14)!important;transform:scale(1.05)}
+.slot.drop-swap{outline-style:dashed}
+.inv-ghost{position:fixed;z-index:99998;pointer-events:none;transform:translate(-50%,-50%) scale(1.12) rotate(-3deg);opacity:.92;filter:drop-shadow(0 12px 18px rgba(0,0,0,.6));transition:none}
+body.inv-dragging,body.inv-dragging *{cursor:grabbing!important}
+</style>
+<script>
+/* ===== Inventario: arrastrar objetos para ordenarlos ===== */
+function invLayout(){
+  const cap=state.inventory.capacity, slots=state.inventory.slots, L=new Array(cap).fill(null), rest=[];
+  slots.forEach((s,i)=>{ const p=s&&s.pos; if(Number.isInteger(p)&&p>=0&&p<cap&&L[p]==null) L[p]=i; else rest.push(i); });
+  let c=0; rest.forEach(i=>{ while(c<cap&&L[c]!=null) c++; if(c<cap) L[c]=i; });
+  return L;
+}
+function invMoveCell(from,to){
+  if(from===to) return;
+  const L=invLayout(), slots=state.inventory.slots;
+  L.forEach((si,c)=>{ if(si!=null) slots[si].pos=c; });
+  const a=L[from], b=L[to]; if(a==null) return;
+  slots[a].pos=to; if(b!=null) slots[b].pos=from;
+  save(); renderInvTabContent();
+}
+(function(){
+let D=null;
+document.addEventListener('pointerdown',function(e){
+  if(e.button!==0||e.pointerType==='touch') return;
+  const el=e.target.closest&&e.target.closest('#inv-tab-content .slot-grid .slot.filled[data-cell]'); if(!el) return;
+  D={el,from:+el.dataset.cell,x:e.clientX,y:e.clientY,on:false,ghost:null,tgt:null};
+});
+document.addEventListener('pointermove',function(e){
+  if(!D) return;
+  if(!D.on){ if(Math.hypot(e.clientX-D.x,e.clientY-D.y)<6) return;
+    D.on=true; try{ hideTooltip(); }catch(_){}
+    const g=D.el.cloneNode(true); g.className='slot filled inv-ghost'; g.removeAttribute('onclick'); g.removeAttribute('onmouseenter'); g.style.width=D.el.offsetWidth+'px'; g.style.height=D.el.offsetHeight+'px';
+    document.body.appendChild(g); D.ghost=g; D.el.classList.add('drag-src'); document.body.classList.add('inv-dragging'); }
+  D.ghost.style.left=e.clientX+'px'; D.ghost.style.top=e.clientY+'px';
+  const t=document.elementFromPoint(e.clientX,e.clientY), c=t&&t.closest&&t.closest('#inv-tab-content .slot-grid .slot[data-cell]');
+  if(D.tgt&&D.tgt!==c) D.tgt.classList.remove('drop-ok','drop-swap');
+  D.tgt=(c&&c!==D.el)?c:null;
+  if(D.tgt){ D.tgt.classList.add('drop-ok'); D.tgt.classList.toggle('drop-swap',D.tgt.classList.contains('filled')); }
+});
+function end(e,cancel){
+  if(!D) return; const d=D; D=null;
+  if(!d.on) return;
+  if(d.ghost) d.ghost.remove(); d.el.classList.remove('drag-src'); document.body.classList.remove('inv-dragging');
+  if(d.tgt) d.tgt.classList.remove('drop-ok','drop-swap');
+  const stop=ev=>{ ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click',stop,{capture:true,once:true}); setTimeout(()=>document.removeEventListener('click',stop,true),60);
+  if(!cancel&&d.tgt) invMoveCell(d.from,+d.tgt.dataset.cell);
+}
+document.addEventListener('pointerup',e=>end(e,false));
+document.addEventListener('pointercancel',e=>end(e,true));
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') end(e,true); });
 })();
 </script>
 </body>
