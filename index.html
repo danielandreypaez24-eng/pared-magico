@@ -2490,14 +2490,43 @@ body.bkv-open #app{filter:blur(9px);pointer-events:none;}
 .aff-edit{display:flex;gap:8px;align-items:center;margin-top:8px;}
 .aff-edit input{width:90px;}
 
-/* v162.0.0 — efectos activos */
-.eq-fxwrap{display:flex;gap:12px;justify-content:center;align-items:flex-start;}
-.fx-col{display:flex;flex-direction:column;flex-wrap:wrap;gap:6px;max-height:340px;align-content:flex-start;padding-top:4px;}
-.fxi{position:relative;width:38px;height:38px;border-radius:8px;overflow:hidden;display:flex;align-items:center;background:var(--ink-2);border:1px solid var(--gold-dim);cursor:pointer;transition:width .2s;flex-shrink:0;}
-.fxi:hover,.fxi.open{width:200px;z-index:6;background:var(--ink-3);}
-.fxi .fxi-img{width:36px;height:36px;flex-shrink:0;display:flex;align-items:center;justify-content:center;} .fxi img{width:36px;height:36px;object-fit:cover;}
-.fxi .fxi-tx{padding:0 8px;white-space:nowrap;font-size:11px;line-height:1.2;} .fxi .fxi-tx b{display:block;font-size:12px;}
+/* v162.1.0 — efectos activos: columna FUERA del cuadrante de equipamiento, a la derecha; la info se despliega hacia la derecha */
+.eq-wrap>.fx-col{position:absolute;left:calc(100% + 10px);top:0;z-index:40;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none;}
+.fxi{position:relative;pointer-events:auto;width:42px;height:42px;border-radius:10px;overflow:hidden;display:flex;align-items:center;background:var(--ink-2);border:1px solid var(--gold-dim);cursor:pointer;transition:width .22s var(--ease,ease),background .2s,box-shadow .2s;flex-shrink:0;box-shadow:0 4px 14px -6px rgba(0,0,0,.7);}
+.fxi:hover,.fxi.open{width:210px;background:var(--ink-3);box-shadow:0 8px 22px -8px rgba(0,0,0,.8);}
+.fxi .fxi-img{width:40px;height:40px;flex-shrink:0;display:flex;align-items:center;justify-content:center;} .fxi img{width:40px;height:40px;object-fit:cover;}
+.fxi .fxi-tx{padding:0 10px 0 8px;white-space:nowrap;font-size:11px;line-height:1.25;opacity:0;transition:opacity .15s;} .fxi .fxi-tx b{display:block;font-size:12px;}
+.fxi:hover .fxi-tx,.fxi.open .fxi-tx{opacity:1;transition-delay:.08s;}
 .fxi.shield{border-color:#5aa8c9;}
+/* pantallas angostas (sin espacio a la derecha): la columna entra al cuadrante y se despliega hacia la izquierda */
+.eq-wrap.fx-in>.fx-col{left:auto;right:6px;top:112px;align-items:flex-end;}
+.eq-wrap.fx-in .fxi,.eq-wrap.fx-flip .fxi{flex-direction:row-reverse;}
+.eq-wrap.fx-in .fxi .fxi-tx,.eq-wrap.fx-flip .fxi .fxi-tx{text-align:right;}
+/* hay sitio para el icono pero no para el texto: el icono queda afuera y el texto se abre hacia la izquierda */
+.eq-wrap.fx-flip>.fx-col{width:42px;align-items:flex-end;}
+@media(prefers-reduced-motion:reduce){.fxi,.fxi .fxi-tx{transition:none!important}}
+</style>
+<style>
+/* Negocios: carrito */
+.neg-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.neg-cartbtn{display:inline-flex;align-items:center;gap:8px;}
+.neg-cartbtn .cart-n{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--gold,#c9a15a);color:#1b130d;font-size:11px;line-height:20px;text-align:center;}
+.st .shp-edit{margin-left:auto;}
+.shp-cart:disabled{opacity:.4;cursor:not-allowed;}
+.shp-cart:not(:disabled):hover{color:var(--gold-bright);border-color:var(--gold-dim);}
+.cart-list{max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px;}
+.cart-shop{margin-top:8px;font:700 11px var(--font-body);letter-spacing:1.6px;text-transform:uppercase;color:var(--gold-bright);} .cart-shop span{color:var(--text-low);font-weight:600;letter-spacing:.8px;}
+.cart-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--hairline);border-radius:14px;background:var(--ink-2);flex-wrap:wrap;}
+.cart-main{flex:1;min-width:120px;} .cart-unit{font-size:11.5px;color:var(--text-low);margin-top:2px;}
+.cart-line{min-width:96px;text-align:right;}
+.cart-sum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;}
+.cart-box{padding:12px 14px;border:1px solid var(--hairline);border-radius:14px;background:var(--ink-1);display:flex;flex-direction:column;gap:6px;}
+.cart-box label{font:700 10px var(--font-body);letter-spacing:1.8px;text-transform:uppercase;color:var(--text-low);}
+.cart-note{margin-top:10px;padding:10px 14px;border-radius:12px;font-size:13px;border:1px solid;}
+.cart-note.ok{color:#7ccf9d;border-color:#3f8f63;background:rgba(63,143,99,.1);}
+.cart-note.no{color:#e08a83;border-color:var(--admin-red);background:rgba(160,50,40,.12);}
+.btn:disabled{opacity:.45;cursor:not-allowed;}
+@media(max-width:560px){.cart-sum{grid-template-columns:1fr;}.cart-line{text-align:left;}}
 </style>
 </head>
 <body>
@@ -5829,7 +5858,7 @@ function renderNegocios(){
     el.innerHTML = `
       <div class="neg-top">
         <div><div class="neg-title">Sitios Comerciales</div><div class="neg-sub"><b>${state.sites.length}</b> ${state.sites.length===1?'sitio':'sitios'}</div></div>
-        <button class="btn gold" onclick="openAddSiteModal()">Agregar sitio</button>
+        <div class="neg-actions">${negCartBtn()}${state.adminUnlocked?'<button class="btn gold" onclick="openAddSiteModal()">Agregar sitio</button>':''}</div>
       </div>
       <div class="st-grid">
         ${state.sites.length? state.sites.map(s=>{
@@ -5837,6 +5866,7 @@ function renderNegocios(){
           return `<div class="st" style="--sc:${s.color}" onclick="negView={level:'tiendas',siteId:'${s.id}'};negOpenShop=null;renderNegocios();">
             <div class="st-mono">${esc((s.name||'?').trim().charAt(0).toUpperCase())}</div>
             <div class="st-text"><div class="st-name">${esc(s.name)}</div><div class="st-meta">${n} ${n===1?'comercio':'comercios'} · ${arts} ${arts===1?'artículo':'artículos'}</div></div>
+            ${state.adminUnlocked?`<button class="shp-edit" onclick="event.stopPropagation();negDelSite('${s.id}')" aria-label="Eliminar sitio" title="Eliminar sitio">${NEG_TRASH}</button>`:''}
             ${NEG_CHEV}
           </div>`; }).join('') : '<div class="empty-state" style="grid-column:1/-1;">No hay sitios registrados.</div>'}
       </div>
@@ -5847,7 +5877,7 @@ function renderNegocios(){
       <button class="neg-back" onclick="negView={level:'sitios'};negOpenShop=null;renderNegocios();">${NEG_ARROW}<span>Sitios</span></button>
       <div class="neg-top">
         <div><div class="neg-title"><i class="neg-dot" style="background:${site.color}"></i>${esc(site.name)}</div><div class="neg-sub"><b>${site.shops.length}</b> ${site.shops.length===1?'comercio':'comercios'}</div></div>
-        <button class="btn gold" onclick="openAddShopModal()">Agregar comercio</button>
+        <div class="neg-actions">${negCartBtn()}${state.adminUnlocked?'<button class="btn gold" onclick="openAddShopModal()">Agregar comercio</button>':''}</div>
       </div>
       ${site.shops.length? site.shops.map(sh=>shopCardHtml(sh)).join('') : '<div class="empty-state">No hay comercios en este sitio.</div>'}
     `;
@@ -5970,7 +6000,8 @@ function shopCardHtml(sh){
             <div class="shp-sub"><span class="shp-stock ${it.stock<=0?'out':''}">Stock ${it.stock}/${it.maxStock}</span>${shpRfHtml(sh,idx,it)}<span class="shp-price">${priceHtml(it.price)}</span></div>
             <div class="shp-bar"><div style="width:${pct}%"></div></div>
           </div>
-          <button class="shp-edit" onclick="editShopItemPrice('${sh.id}',${idx})" aria-label="Editar precio">${NEG_PEN}</button>
+          ${state.adminUnlocked?`<button class="shp-edit" onclick="editShopItemPrice('${sh.id}',${idx})" aria-label="Editar precio" title="Editar">${NEG_PEN}</button><button class="shp-edit" onclick="negDelItem('${sh.id}',${idx})" aria-label="Quitar artículo" title="Quitar artículo">${NEG_TRASH}</button>`:''}
+          <button class="shp-edit shp-cart" ${it.stock<=0?'disabled':''} onclick="addToCart('${sh.id}','${it.objId}')" aria-label="Agregar al carrito" title="Agregar al carrito">${NEG_CART}</button>
           <button class="btn small green" ${it.stock<=0?'disabled':''} onclick="openBuyModal('${sh.id}',${idx})">Comprar</button>
         </div>`; }).join('') : '<div class="shp-empty">Sin artículos todavía.</div>'}
       </div>`;
@@ -5978,7 +6009,7 @@ function shopCardHtml(sh){
     body = `<div class="shp-body">
       <div class="shp-dlgbox">${sh.desc?`<div class="shp-desc" style="margin:0 0 10px;">${esc(sh.desc)}</div>`:''}<div class="shp-quote">${esc(quote)}</div></div>
       ${body}
-      <div class="shp-foot" style="gap:8px;"><button class="btn small" onclick="openShopForm('${sh.id}')">Editar comercio</button>${isAuc?'':`<button class="btn small" onclick="openAddShopItemsModal('${sh.id}')">Agregar artículos</button>`}</div>
+      ${state.adminUnlocked?`<div class="shp-foot" style="gap:8px;flex-wrap:wrap;"><button class="btn small red" style="margin-right:auto;" onclick="negDelShop('${sh.id}')">Eliminar comercio</button><button class="btn small" onclick="openShopForm('${sh.id}')">Editar comercio</button>${isAuc?'':`<button class="btn small" onclick="openAddShopItemsModal('${sh.id}')">Agregar artículos</button>`}</div>`:''}
     </div>`;
   }
   return `
@@ -6159,6 +6190,176 @@ function confirmBuy(shopId, idx){
   save(); updateCurrencyBar(); closeModal(); renderNegocios();
   playEffect('dinero');
   toast('¡Compra Exitosa!');
+}
+
+/* ==================== NEGOCIOS: modo administrador + carrito (v162.2.0) ==================== */
+const NEG_TRASH = '<svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h9M5.5 4V2.6h3V4M3.6 4l.5 7.4h5.8l.5-7.4M5.8 6v3.6M8.2 6v3.6"/></svg>';
+const NEG_CART = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 2h2l1.6 7.2h6.6l1.4-5H4.3"/><circle cx="6" cy="13" r="1"/><circle cx="11.2" cy="13" r="1"/></svg>';
+function cartList(){ return state.cart = state.cart || []; }
+function cartResolve(c){
+  const site = state.sites.find(s=>s.id===c.siteId), shop = site && site.shops.find(s=>s.id===c.shopId);
+  const item = shop && shop.items.find(i=>i.objId===c.objId);
+  return item ? {site, shop, item} : null;
+}
+function cartClean(){
+  state.cart = cartList().filter(c=>{ const r=cartResolve(c); if(!r) return false; c.qty = Math.max(1, Math.min(c.qty, cartMax(r.item)||1)); return r.item.stock>0; });
+}
+function cartMax(it){
+  const o = state.globalObjects.find(x=>x.id===it.objId);
+  const uniq = o && (o.category==='mapa' || o.category==='clave' || o.rarity==='unica');
+  return uniq ? Math.min(1, it.stock) : it.stock;
+}
+function cartCount(){ return cartList().reduce((n,c)=>n+c.qty,0); }
+function cartTotal(){
+  const t = {cobre:0,plata:0,oro:0};
+  cartList().forEach(c=>{ const r=cartResolve(c); if(!r) return; ['cobre','plata','oro'].forEach(k=>{ t[k] += (r.item.price[k]||0)*c.qty; }); });
+  return t;
+}
+function cartMissing(tot){
+  const m = {cobre:0,plata:0,oro:0}; let ok = true;
+  ['cobre','plata','oro'].forEach(k=>{ const d=(tot[k]||0)-(state.currency[k]||0); if(d>0){ ok=false; m[k]=d; } });
+  return {ok, m};
+}
+function negCartBtn(){
+  return `<button class="btn neg-cartbtn" onclick="openCart()">${NEG_CART}<span>Carrito</span><b class="cart-n" style="${cartCount()?'':'display:none'}">${cartCount()}</b></button>`;
+}
+function cartBadge(){ document.querySelectorAll('.cart-n').forEach(b=>{ const n=cartCount(); b.textContent=n; b.style.display=n?'':'none'; }); }
+function addToCart(shopId, objId){
+  const site = state.sites.find(s=>s.id===negView.siteId), shop = site && site.shops.find(s=>s.id===shopId);
+  const item = shop && shop.items.find(i=>i.objId===objId); if(!item) return;
+  if(item.stock<=0){ toast('Sin stock', true); return; }
+  const max = cartMax(item), L = cartList(); let c = L.find(x=>x.shopId===shopId && x.objId===objId);
+  if(c){ if(c.qty>=max){ toast('No hay más disponibles', true); return; } c.qty++; }
+  else {
+    const o = state.globalObjects.find(x=>x.id===objId);
+    if(o && (o.category==='mapa'||o.category==='clave') && ownedQty(objId)>0){ toast('Ya tienes este objeto', true); return; }
+    L.push({siteId:site.id, shopId, objId, qty:1});
+  }
+  save(); cartBadge(); toast('Agregado al carrito');
+}
+function openCart(){ cartClean(); openModal(`<div id="cart-box"></div>`, {wide:true}); renderCart(); }
+function renderCart(){
+  const box = document.getElementById('cart-box'); if(!box) return;
+  cartClean(); const L = cartList();
+  if(!L.length){
+    box.innerHTML = `<h3 class="modal-title">Carrito de compras</h3><div class="shp-empty">Tu carrito está vacío.</div>
+      <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button class="btn" onclick="closeModal()">Cerrar</button></div>`;
+    cartBadge(); return;
+  }
+  const tot = cartTotal(), cur = state.currency, chk = cartMissing(tot);
+  let lastShop = null, rows = '';
+  L.forEach((c,i)=>{
+    const r = cartResolve(c), it = r.item, o = state.globalObjects.find(x=>x.id===c.objId);
+    if(lastShop!==c.shopId){ lastShop = c.shopId; rows += `<div class="cart-shop">${esc(r.shop.name)} <span>· ${esc(r.site.name)}</span></div>`; }
+    const line = {cobre:(it.price.cobre||0)*c.qty, plata:(it.price.plata||0)*c.qty, oro:(it.price.oro||0)*c.qty};
+    rows += `<div class="cart-row">
+      <div class="shp-thumb">${it.imgCache?`<img src="${imgSrc(it.imgCache)}">`:'<span></span>'}</div>
+      <div class="cart-main"><div class="shp-name">${esc(getObjName(c.objId))}</div><div class="cart-unit">c/u ${coinsInline(it.price)}</div></div>
+      <div class="stepper"><button onclick="cartQty(${i},-1)">−</button><span>${c.qty}</span><button onclick="cartQty(${i},1)">+</button></div>
+      <div class="cart-line">${coinsInline(line)}</div>
+      <button class="shp-edit" onclick="cartRemove(${i})" aria-label="Quitar del carrito" title="Quitar">${NEG_TRASH}</button>
+    </div>`;
+  });
+  box.innerHTML = `
+    <h3 class="modal-title">Carrito de compras</h3>
+    <div class="cart-list">${rows}</div>
+    <div class="cart-sum">
+      <div class="cart-box"><label>Total a pagar</label>${coinsInline(tot)}</div>
+      <div class="cart-box"><label>Tienes</label>${coinsInline(cur)}</div>
+    </div>
+    <div class="cart-note ${chk.ok?'ok':'no'}">${chk.ok? 'Sí te alcanza para esta compra.' : 'No te alcanza. Te falta: '+coinsInline(chk.m)}</div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px;">
+      <button class="btn ghost" style="margin-right:auto;" onclick="cartClear()">Vaciar</button>
+      <button class="btn" onclick="closeModal()">Seguir comprando</button>
+      <button class="btn green" ${chk.ok?'':'disabled'} onclick="cartCheckout()">Comprar todo</button>
+    </div>`;
+  cartBadge();
+}
+function cartQty(i, d){
+  const c = cartList()[i], r = c && cartResolve(c); if(!r) return;
+  const max = cartMax(r.item); const n = c.qty + d;
+  if(n<1){ cartRemove(i); return; }
+  if(n>max){ toast('No hay más disponibles', true); return; }
+  c.qty = n; save(); renderCart();
+}
+function cartRemove(i){ cartList().splice(i,1); save(); renderCart(); }
+function cartClear(){ state.cart = []; save(); renderCart(); }
+function cartCheckout(){
+  cartClean(); const L = cartList().slice(); if(!L.length) return;
+  const chk = cartMissing(cartTotal()); if(!chk.ok){ toast('Fondos insuficientes', true); return; }
+  const newObjs = new Set();
+  for(const c of L){
+    const r = cartResolve(c), o = state.globalObjects.find(x=>x.id===c.objId), nm = getObjName(c.objId);
+    if(r.item.stock<c.qty){ toast('Stock insuficiente: '+nm, true); renderCart(); return; }
+    const uniq = o && (o.category==='mapa'||o.category==='clave');
+    if(uniq && ownedQty(c.objId)>0){ toast('Ya tienes: '+nm, true); return; }
+    if(!uniq && !state.inventory.slots.some(s=>s.objId===c.objId)) newObjs.add(c.objId);
+  }
+  if(state.inventory.slots.length + newObjs.size > state.inventory.capacity){ toast('Inventario lleno: no hay espacio para todo', true); return; }
+  let done = 0;
+  for(const c of L){
+    const r = cartResolve(c); if(!r) continue; const it = r.item, o = state.globalObjects.find(x=>x.id===c.objId);
+    const cost = {cobre:(it.price.cobre||0)*c.qty, plata:(it.price.plata||0)*c.qty, oro:(it.price.oro||0)*c.qty};
+    if(!addToInventory(c.objId, c.qty)) break;
+    ['cobre','plata','oro'].forEach(k=>{ state.currency[k] -= cost[k]; logMoneySpend(k, cost[k]); });
+    it.stock -= c.qty; done++;
+    if(o && o.rarity==='unica'){ const ix = r.shop.items.indexOf(it); if(ix>=0) r.shop.items.splice(ix,1); if(o.category==='pergamino') addToInventory(o.id,0); }
+    state.cart = cartList().filter(x=>x!==c && !(x.shopId===c.shopId && x.objId===c.objId));
+  }
+  save(); updateCurrencyBar(); cartBadge(); renderNegocios();
+  if(done){ playEffect('dinero'); }
+  if(cartList().length){ toast(done? 'Compra parcial: algunos artículos no cupieron' : 'No se pudo completar la compra', true); renderCart(); }
+  else { closeModal(); toast('¡Compra Exitosa!'); }
+}
+
+/* ---- Modo administrador: agregar / editar / eliminar ---- */
+function negAdminOnly(){ if(!state.adminUnlocked){ toast('Solo en modo administrador', true); return false; } return true; }
+['openAddSiteModal','saveNewSite','openShopForm','saveShopForm','openAddShopItemsModal','addObjectToShop','editShopItemPrice','saveShopItem'].forEach(n=>{
+  const f = window[n]; if(typeof f!=='function') return;
+  window[n] = function(){ if(!negAdminOnly()) return; return f.apply(this, arguments); };
+});
+function negConfirm(msg, call){
+  openModal(`<h3 class="modal-title">Confirmar eliminación</h3>
+    <p style="font-size:13.5px;color:var(--text-mid);line-height:1.5;margin-bottom:14px;">${msg}</p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn red" onclick="closeModal();${call}">Eliminar</button></div>`);
+}
+function negUnlockItems(items){
+  (items||[]).forEach(it=>{ const o=state.globalObjects.find(x=>x.id===it.objId); if(o && o._lockedUnique && ownedQty(o.id)===0) o._lockedUnique=false; });
+}
+function negAfterDelete(){ cartClean(); save(); cartBadge(); renderNegocios(); toast('Eliminado'); }
+function negDelSite(id){
+  if(!negAdminOnly()) return; const s = state.sites.find(x=>x.id===id); if(!s) return;
+  negConfirm(`¿Eliminar el sitio <b>${esc(s.name)}</b> con sus ${s.shops.length} comercio(s)? No se puede deshacer.`, `negDoDelSite('${id}')`);
+}
+function negDoDelSite(id){
+  if(!negAdminOnly()) return; const s = state.sites.find(x=>x.id===id); if(!s) return;
+  s.shops.forEach(sh=>negUnlockItems(sh.items));
+  state.sites = state.sites.filter(x=>x.id!==id); negOpenShop = null; negAfterDelete();
+}
+function negDelShop(shopId){
+  if(!negAdminOnly()) return;
+  const site = state.sites.find(s=>s.id===negView.siteId), sh = site && site.shops.find(x=>x.id===shopId); if(!sh) return;
+  negConfirm(`¿Eliminar el comercio <b>${esc(sh.name)}</b>${sh.items&&sh.items.length?` y sus ${sh.items.length} artículo(s)`:''}? No se puede deshacer.`, `negDoDelShop('${shopId}')`);
+}
+function negDoDelShop(shopId){
+  if(!negAdminOnly()) return;
+  const site = state.sites.find(s=>s.id===negView.siteId), sh = site && site.shops.find(x=>x.id===shopId); if(!sh) return;
+  negUnlockItems(sh.items); site.shops = site.shops.filter(x=>x.id!==shopId);
+  if(negOpenShop && negOpenShop.id===shopId) negOpenShop = null; negAfterDelete();
+}
+function negDelItem(shopId, idx){
+  if(!negAdminOnly()) return;
+  const site = state.sites.find(s=>s.id===negView.siteId), sh = site && site.shops.find(x=>x.id===shopId), it = sh && sh.items[idx]; if(!it) return;
+  negConfirm(`¿Quitar <b>${esc(getObjName(it.objId))}</b> de este comercio?`, `negDoDelItem('${shopId}',${idx})`);
+}
+function negDoDelItem(shopId, idx){
+  if(!negAdminOnly()) return;
+  const site = state.sites.find(s=>s.id===negView.siteId), sh = site && site.shops.find(x=>x.id===shopId), it = sh && sh.items[idx]; if(!it) return;
+  negUnlockItems([it]); sh.items.splice(idx,1); negAfterDelete();
+}
+{ const _ca=checkAdminPin, _ex=exitAdmin;
+  checkAdminPin=function(){ const r=_ca.apply(this,arguments); if(state.adminUnlocked && currentSection==='negocios') renderNegocios(); return r; };
+  exitAdmin=function(){ const r=_ex.apply(this,arguments); if(currentSection==='negocios') renderNegocios(); return r; };
 }
 
 /* ==================== SECCIÓN GRIMORIO ==================== */
@@ -13571,14 +13772,38 @@ function fxTimeLabel(i,d){
   if(d.type==='shield') return 'Escudo '+i.shield+'/'+d.amount+(i.left>0?' · '+i.left+' s':'');
   return i.left>0 ? Math.floor(i.left/60)+':'+String(i.left%60).padStart(2,'0') : 'Sin límite';
 }
+function fxTxHtml(pid,i,d){
+  return `<b>${esc(d.name)}</b><span class="fxt">${esc(fxTimeLabel(i,d))}</span>${i.src==='use'?` · <a href="#" onclick="fxDismiss('${pid}','${i.id}');return false;">quitar</a>`:''}`;
+}
 function fxColHtml(pid){
   return fxList(pid).map(i=>{ const d=fxGet(i.fxId); if(!d) return '';
-    return `<div class="fxi ${d.type==='shield'?'shield':''}" onclick="this.classList.toggle('open')" title="${esc(d.name)}"><div class="fxi-img">${d.img?`<img src="${imgSrc(d.img)}" alt="">`:'✦'}</div><div class="fxi-tx"><b>${esc(d.name)}</b>${esc(fxTimeLabel(i,d))}${i.src==='use'?` · <a href="#" onclick="fxDismiss('${pid}','${i.id}');return false;">quitar</a>`:''}</div></div>`; }).join('');
+    return `<div class="fxi ${d.type==='shield'?'shield':''}" data-k="${i.id}" onclick="this.classList.toggle('open')" title="${esc(d.name)}"><div class="fxi-img">${d.img?`<img src="${imgSrc(d.img)}" alt="">`:'✦'}</div><div class="fxi-tx">${fxTxHtml(pid,i,d)}</div></div>`; }).join('');
 }
+/* actualiza la columna sin reconstruirla cada segundo (así no se reinicia la animación ni se pierde lo abierto) */
+function fxSyncCol(c,pid){
+  const L=fxList(pid).filter(i=>fxGet(i.fxId));
+  const ids=pid+'|'+L.map(i=>i.id).join(',');
+  if(c.dataset.ids===ids){
+    L.forEach(i=>{ const t=c.querySelector('[data-k="'+i.id+'"] .fxt'); if(t){ const v=fxTimeLabel(i,fxGet(i.fxId)); if(t.textContent!==v) t.textContent=v; } });
+    return;
+  }
+  const open=[...c.querySelectorAll('.fxi.open')].map(e=>e.dataset.k);
+  c.innerHTML=fxColHtml(pid); c.dataset.ids=ids;
+  open.forEach(k=>{ const e=c.querySelector('[data-k="'+k+'"]'); if(e) e.classList.add('open'); });
+}
+function fxPlace(){
+  const w=document.querySelector('#inv-tab-content .eq-wrap'); if(!w) return;
+  const p=w.querySelector('.eq-panel'); if(!p) return;
+  const room=document.documentElement.clientWidth-p.getBoundingClientRect().right;
+  const inside=document.documentElement.clientWidth<=860 || room<58;
+  w.classList.toggle('fx-in', inside);
+  w.classList.toggle('fx-flip', !inside && room<226);
+}
+window.addEventListener('resize',fxPlace);
 function fxDismiss(pid,id){ state.fxActive[pid]=fxList(pid).filter(x=>x.id!==id); save(); fxRefreshUI(); }
 function fxRefreshUI(){
   if(typeof currentSection==='undefined'||currentSection!=='inventario') return;
-  const c=document.getElementById('fx-col'); if(c) c.innerHTML=fxColHtml(state.activeCharacter);
+  const c=document.getElementById('fx-col'); if(c) fxSyncCol(c,state.activeCharacter);
   const b=document.querySelector('#sec-inventario .ivbars'); if(b) b.outerHTML=invVitalsHtml(state.activeCharacter);
 }
 let _fxN=0;
@@ -13622,15 +13847,15 @@ setInterval(()=>{
     });
   };
 }
-/* columna de efectos junto al equipamiento */
+/* columna de efectos: fuera del cuadrante de equipamiento, a su derecha */
 { const _rc=renderInvTabContent;
   renderInvTabContent=function(){
     const r=_rc.apply(this,arguments);
-    const doll=document.querySelector('#inv-tab-content .equip-doll');
-    if(doll&&!doll.parentElement.classList.contains('eq-fxwrap')){
-      const w=document.createElement('div'); w.className='eq-fxwrap'; doll.parentNode.insertBefore(w,doll); w.appendChild(doll);
-      const c=document.createElement('div'); c.className='fx-col'; c.id='fx-col'; c.innerHTML=fxColHtml(state.activeCharacter); w.appendChild(c);
+    const wrap=document.querySelector('#inv-tab-content .eq-wrap');
+    if(wrap && !wrap.querySelector(':scope>.fx-col')){
+      const c=document.createElement('div'); c.className='fx-col'; c.id='fx-col'; wrap.appendChild(c); fxSyncCol(c,state.activeCharacter);
     }
+    fxPlace();
     return r;
   };
 }
