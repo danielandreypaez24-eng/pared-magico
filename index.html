@@ -2914,6 +2914,7 @@ function collectAssetIds(data){
   (data.globalObjects||[]).forEach(o=>{ if(o && o.bagImgs) Object.values(o.bagImgs).forEach(x=>{ if(x) ids.push(x); }); });
   if(data.sp){ Object.values(data.sp.defs||{}).forEach(d=>{ if(d && d.img) ids.push(d.img); }); (data.sp.powers||[]).forEach(p=>{ if(p && p.img) ids.push(p.img); }); }
   (data.powers||[]).forEach(p=>{ if(p.img) ids.push(p.img); });
+  (data.effectDefs||[]).forEach(e=>{ if(e && e.img) ids.push(e.img); });   // imágenes de efectos
   (data.places||[]).forEach(p=>{ if(p && p.img) ids.push(p.img); });        // sitios del mapa (formato antiguo)
   Object.values(data.mapsData||{}).forEach(md=>{ (md&&md.places||[]).forEach(p=>{ if(p && p.img) ids.push(p.img); }); }); // sitios de cada mapa
   Object.values(data.mapsData||{}).forEach(md=>{ ((md&&md.fog&&md.fog.imgs)||[]).forEach(x=>{ if(x) ids.push(x); }); }); // imágenes de nubes de cada mapa
@@ -6001,8 +6002,7 @@ function shopCardHtml(sh){
             <div class="shp-bar"><div style="width:${pct}%"></div></div>
           </div>
           ${state.adminUnlocked?`<button class="shp-edit" onclick="editShopItemPrice('${sh.id}',${idx})" aria-label="Editar precio" title="Editar">${NEG_PEN}</button><button class="shp-edit" onclick="negDelItem('${sh.id}',${idx})" aria-label="Quitar artículo" title="Quitar artículo">${NEG_TRASH}</button>`:''}
-          <button class="shp-edit shp-cart" ${it.stock<=0?'disabled':''} onclick="addToCart('${sh.id}','${it.objId}')" aria-label="Agregar al carrito" title="Agregar al carrito">${NEG_CART}</button>
-          <button class="btn small green" ${it.stock<=0?'disabled':''} onclick="openBuyModal('${sh.id}',${idx})">Comprar</button>
+          <button class="btn small green" ${it.stock<=0?'disabled':''} onclick="addToCart('${sh.id}','${it.objId}',true)">Comprar</button>
         </div>`; }).join('') : '<div class="shp-empty">Sin artículos todavía.</div>'}
       </div>`;
     }
@@ -6224,7 +6224,7 @@ function negCartBtn(){
   return `<button class="btn neg-cartbtn" onclick="openCart()">${NEG_CART}<span>Carrito</span><b class="cart-n" style="${cartCount()?'':'display:none'}">${cartCount()}</b></button>`;
 }
 function cartBadge(){ document.querySelectorAll('.cart-n').forEach(b=>{ const n=cartCount(); b.textContent=n; b.style.display=n?'':'none'; }); }
-function addToCart(shopId, objId){
+function addToCart(shopId, objId, openAfter){
   const site = state.sites.find(s=>s.id===negView.siteId), shop = site && site.shops.find(s=>s.id===shopId);
   const item = shop && shop.items.find(i=>i.objId===objId); if(!item) return;
   if(item.stock<=0){ toast('Sin stock', true); return; }
@@ -6235,7 +6235,8 @@ function addToCart(shopId, objId){
     if(o && (o.category==='mapa'||o.category==='clave') && ownedQty(objId)>0){ toast('Ya tienes este objeto', true); return; }
     L.push({siteId:site.id, shopId, objId, qty:1});
   }
-  save(); cartBadge(); toast('Agregado al carrito');
+  save(); cartBadge();
+  if(openAfter) openCart(); else toast('Agregado al carrito');
 }
 function openCart(){ cartClean(); openModal(`<div id="cart-box"></div>`, {wide:true}); renderCart(); }
 function renderCart(){
@@ -13777,7 +13778,9 @@ function fxTxHtml(pid,i,d){
 }
 function fxColHtml(pid){
   return fxList(pid).map(i=>{ const d=fxGet(i.fxId); if(!d) return '';
-    return `<div class="fxi ${d.type==='shield'?'shield':''}" data-k="${i.id}" onclick="this.classList.toggle('open')" title="${esc(d.name)}"><div class="fxi-img">${d.img?`<img src="${imgSrc(d.img)}" alt="">`:'✦'}</div><div class="fxi-tx">${fxTxHtml(pid,i,d)}</div></div>`; }).join('');
+    const u = d.img ? imgSrc(d.img) : '';
+    if(d.img && !u && !fxColHtml._p){ fxColHtml._p = 1; StorageManager.getAssetURL(d.img).then(()=>{ fxColHtml._p = 0; const c=document.getElementById('fx-col'); if(c){ c.dataset.ids=''; fxRefreshUI(); } }).catch(()=>{ fxColHtml._p = 0; }); }
+    return `<div class="fxi ${d.type==='shield'?'shield':''}" data-k="${i.id}" onclick="this.classList.toggle('open')" title="${esc(d.name)}"><div class="fxi-img">${u?`<img src="${u}" alt="">`:'✦'}</div><div class="fxi-tx">${fxTxHtml(pid,i,d)}</div></div>`; }).join('');
 }
 /* actualiza la columna sin reconstruirla cada segundo (así no se reinicia la animación ni se pierde lo abierto) */
 function fxSyncCol(c,pid){
