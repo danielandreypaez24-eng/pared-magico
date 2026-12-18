@@ -2912,6 +2912,7 @@ function collectAssetIds(data){
   (data.monsters||[]).forEach(m=>{ if(m.img) ids.push(m.img); (m.frames||[]).forEach(x=>ids.push(x)); });
   Object.values(data.icons||{}).forEach(i=>(i.frames||[]).forEach(x=>ids.push(x)));
   (data.globalObjects||[]).forEach(o=>{ if(o && o.bagImgs) Object.values(o.bagImgs).forEach(x=>{ if(x) ids.push(x); }); });
+  (data.globalObjects||[]).forEach(o=>{ if(o && o.bagLvImgs) Object.values(o.bagLvImgs).forEach(x=>{ if(x) ids.push(x); }); });   // imagen de la bolsa por nivel (0-4)
   if(data.sp){ Object.values(data.sp.defs||{}).forEach(d=>{ if(d && d.img) ids.push(d.img); }); (data.sp.powers||[]).forEach(p=>{ if(p && p.img) ids.push(p.img); }); }
   (data.powers||[]).forEach(p=>{ if(p.img) ids.push(p.img); });
   (data.effectDefs||[]).forEach(e=>{ if(e && e.img) ids.push(e.img); });   // imágenes de efectos
@@ -3059,7 +3060,20 @@ function dataUrlToBlob(dataUrl){
 }
 // Resuelve un assetId (guardado en IndexedDB) a una URL de object usable en src=/background,
 // de forma síncrona a partir de la caché en memoria (ya prellenada al cargar la partida).
-function imgSrc(assetId){ return assetId ? (StorageManager.getAssetURLSync(assetId) || '') : ''; }
+const _imgMiss = new Set(); let _imgMissT = null;
+function imgSrc(assetId){
+  if(!assetId) return '';
+  const u = StorageManager.getAssetURLSync(assetId); if(u) return u;
+  // red de seguridad: si una imagen aún no está en caché, se pide y el inventario se redibuja una vez
+  if(!_imgMiss.has(assetId)){
+    _imgMiss.add(assetId);
+    Promise.resolve(StorageManager.getAssetURL(assetId)).then(url=>{
+      if(!url) return; clearTimeout(_imgMissT);
+      _imgMissT = setTimeout(()=>{ try{ if(typeof currentSection!=='undefined' && currentSection==='inventario' && !document.querySelector('#modal-layer.show')) renderInvTabContent(); }catch(e){} }, 150);
+    }).catch(()=>{});
+  }
+  return '';
+}
 // Lee un archivo de imagen, lo redimensiona/comprime a un Blob JPEG (sin pasar por Base64)
 // y lo guarda como asset (IndexedDB). El callback recibe el assetId (string), no una URL.
 function fileToAsset(inputEl, cb, maxDim, quality){
@@ -3913,6 +3927,7 @@ function openCreateMissionModal(){
     <div class="field"><label>Poder como recompensa (opcional)</label>
       <select id="m-reward-power"><option value="">— Ninguno —</option>${state.powers.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
     </div>
+    <div id="m-boss-wrap" class="field hidden"><label>Jefe vinculado <span style="color:var(--text-low);font-weight:400;">· al derrotarlo, esta misión se oculta</span></label><select id="m-boss"><option value="">— Ninguno —</option>${bossOpts(null)}</select></div>
     <div id="m-jefe-sound-wrap" class="checkrow hidden" style="margin-top:6px;"><div class="toggle" id="m-jefesound-toggle" onclick="toggleJefeSoundField()"><div class="dot"></div></div> Activar música de Jefe al ver esta misión</div>
     <div class="checkrow" style="margin-top:6px;"><div class="toggle" id="m-daily-toggle" onclick="toggleDailyField()"><div class="dot"></div></div> Misión Diaria (Repetible)</div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn gold" onclick="saveNewMission()">Crear Misión</button></div>
@@ -3946,6 +3961,7 @@ function onMissionTypeChange(){
   const t = document.getElementById('m-type').value;
   document.getElementById('m-collect-wrap').classList.toggle('hidden', t!=='recoleccion');
   document.getElementById('m-jefe-sound-wrap').classList.toggle('hidden', t!=='jefe');
+  const bw=document.getElementById('m-boss-wrap'); if(bw) bw.classList.toggle('hidden', t!=='jefe');
 }
 function openPickObjectForMission(){ openObjectPicker((obj)=>{ window._newMissionCollectItems.push({objId:obj.id, qty:1}); renderCollectChips(); }); }
 function renderCollectChips(){
@@ -4022,6 +4038,7 @@ function saveNewMission(){
     },
     daily: window._newMissionDaily,
     sonarJefe: window._newMissionJefeSound,
+    bossId: (document.getElementById('m-type').value==='jefe' && document.getElementById('m-boss') && document.getElementById('m-boss').value) || null,
     completed:false, episode: targetEpisode, order: state.missions.length, _open:false,
     mainId: numType==='rama'?window._newMainId:null, branchOf: numType==='rama'?_br:null,
   };
@@ -6363,6 +6380,50 @@ function negDoDelItem(shopId, idx){
   exitAdmin=function(){ const r=_ex.apply(this,arguments); if(currentSection==='negocios') renderNegocios(); return r; };
 }
 
+/* ==================== JEFES: la vida se conserva y se regenera (1 cada 30 s, siempre); al caer, su misión se oculta ==================== */
+const BOSS_REGEN_MS = 30000;
+function bossHpNow(m){ const mx=monHp(m); if(!m || m.kind!=='jefe' || m.bossHp==null) return mx; return Math.max(0, Math.min(mx, m.bossHp)); }
+/* regenera si su misión está oculta (o si no tiene misión ligada); con la misión descubierta NO regenera nada */
+function bossRegens(id){ const L=state.missions.filter(q=>q.bossId===id); return L.length ? L.some(q=>q.hidden) : true; }
+function bossInFight(id){ const F=state.fight; return !!(F && F.mons && F.mons.some(x=>x.mid===id)); }
+function bossOpts(sel){ return state.monsters.filter(m=>m.kind==='jefe').map(m=>`<option value="${m.id}" ${m.id===sel?'selected':''}>${esc(m.name)}</option>`).join(''); }
+function bossRegenTick(){
+  if(typeof state==='undefined' || !state || !Array.isArray(state.monsters) || currentSlot==null) return;
+  const now = Date.now(); let ch = false;
+  state.monsters.forEach(m=>{
+    if(m.kind!=='jefe' || m.bossHp==null) return;
+    const mx = monHp(m);
+    if(m.bossHp>=mx){ m.bossHp=null; m.bossT=null; ch=true; return; }
+    if(!bossRegens(m.id)){ if(m.bossT){ m.bossT=null; ch=true; } return; }   // misión descubierta: no regenera, se queda con la vida que alcanzó
+    if(bossInFight(m.id)){ m.bossT=now; return; }              // en plena pelea la vida la lleva la pelea
+    if(!m.bossT){ m.bossT=now; ch=true; return; }
+    const n = Math.floor((now-m.bossT)/BOSS_REGEN_MS);
+    if(n>0){ m.bossHp=Math.min(mx, m.bossHp+n); if(m.bossHp>=mx){ m.bossHp=null; m.bossT=null; } else m.bossT+=n*BOSS_REGEN_MS; ch=true; }
+  });
+  if(ch) save();
+  document.querySelectorAll('.pl-bhp[data-id]').forEach(e=>{ const m=state.monsters.find(q=>q.id===e.dataset.id); if(m){ const t=bossHpNow(m)+'/'+monHp(m); if(e.textContent!==t) e.textContent=t; } });
+}
+setInterval(bossRegenTick, 1000);
+/* el daño que recibe un jefe en pelea se queda guardado al terminar */
+function bossSyncFight(){
+  const F = state && state.fight; if(!F || !F.mons) return; const seen = {};
+  F.mons.forEach(x=>{
+    const m = state.monsters.find(q=>q.id===x.mid); if(!m || m.kind!=='jefe' || seen[m.id]) return; seen[m.id]=1;
+    const mx = monHp(m);
+    if(x.hp !== bossHpNow(m)){ m.bossHp = x.hp>=mx ? null : Math.max(0,x.hp); m.bossT = Date.now(); }
+  });
+}
+{ const _sv = save; save = function(){ try{ bossSyncFight(); }catch(e){} return _sv.apply(this, arguments); }; }
+/* al ser derrotado, se oculta la misión de jefe ligada a él */
+function bossDefeated(m){
+  let any = false;
+  state.missions.forEach(q=>{ if(q.bossId===m.id && !q.hidden){ q.hidden=true; q._seen=true; any=true; if(state.misTrack && state.misTrack.missionId===q.id) state.misTrack.missionId=null; } });
+  if(any) save();
+}
+{ const _fe = fightEnd; fightEnd = function(){ try{ bossSyncFight(); }catch(e){} return _fe.apply(this, arguments); }; }
+{ const _fk = fightKill; fightKill = function(x){ const r=_fk.apply(this, arguments); const m=state.monsters.find(q=>q.id===x.mid); if(m && m.kind==='jefe') bossDefeated(m); return r; };
+  const _ak = addKills; addKills = function(id,n){ const m=state.monsters.find(x=>x.id===id), was=m?(m.kills||0):0; const r=_ak.apply(this, arguments); if(m && m.kind==='jefe' && (m.kills||0)>was) bossDefeated(m); return r; }; }
+
 /* ==================== SECCIÓN GRIMORIO ==================== */
 function renderGrimorio(){
   const el = document.getElementById('sec-grimorio');
@@ -7865,6 +7926,7 @@ function openEditMissionModal(id){
     </div>
     <div class="field"><label>Objetos de recompensa</label><div id="m-reward-items" class="chip-list"></div><button class="btn small" onclick="openPickObjectForReward()">+ Seleccionar Objeto</button></div>
     <div class="field"><label>Poder como recompensa</label><select id="m-reward-power"><option value="">— Ninguno —</option>${state.powers.map(p=>`<option value="${p.id}" ${p.id===m.rewards.power?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+    <div id="m-boss-wrap" class="field ${m.type==='jefe'?'':'hidden'}"><label>Jefe vinculado <span style="color:var(--text-low);font-weight:400;">· al derrotarlo, esta misión se oculta</span></label><select id="m-boss"><option value="">— Ninguno —</option>${bossOpts(m.bossId)}</select></div>
     <div id="m-jefe-sound-wrap" class="checkrow ${m.type==='jefe'?'':'hidden'}" style="margin-top:6px;"><div class="toggle ${m.sonarJefe?'on':''}" id="m-jefesound-toggle" onclick="toggleJefeSoundField()"><div class="dot"></div></div> Música de Jefe al ver esta misión</div>
     <div class="checkrow" style="margin-top:6px;"><div class="toggle ${m.daily?'on':''}" id="m-daily-toggle" onclick="toggleDailyField()"><div class="dot"></div></div> Misión Diaria (Repetible)</div>
     <div class="checkrow" style="margin-top:6px;"><div class="toggle ${m.completed?'on':''}" id="m-done-toggle" onclick="this.classList.toggle('on')"><div class="dot"></div></div> Marcada como completada</div>
@@ -7886,6 +7948,7 @@ function saveEditedMission(){
     items:window._newMissionRewardItems.slice(), power:document.getElementById('m-reward-power').value||null};
   m.collectItems=window._newMissionCollectItems.map(x=>({...x, done:x.done||false}));
   m.daily=window._newMissionDaily; m.sonarJefe=window._newMissionJefeSound;
+  { const bs=document.getElementById('m-boss'); m.bossId = (m.type==='jefe' && bs && bs.value) || null; }
   const wasCompletedEdit = m.completed;
   m.completed=document.getElementById('m-done-toggle').classList.contains('on');
   if(!m.completed) m.rewardClaimed = false;            // al desmarcarla desde Editar, la recompensa se puede volver a recoger
@@ -9626,7 +9689,7 @@ function plRenderList(){
   host.innerHTML=list.length?list.map(m=>{ const n=P.sel[m.id]||0;
     return `<div class="pl-row ${n?'sel':''}">
       <div class="pl-art" onclick="plAdd('${m.id}',1)">${bsArt(m,false)}</div>
-      <div class="pl-info" onclick="plAdd('${m.id}',1)"><b>${esc(m.name)}</b><span>${KIND[m.kind]||'Monstruo'} · Vida ${monHp(m)} · Daño ${parseInt(m.damage)||0}</span>${m.discovered?'':'<i>Sin descubrir</i>'}</div>
+      <div class="pl-info" onclick="plAdd('${m.id}',1)"><b>${esc(m.name)}</b><span>${KIND[m.kind]||'Monstruo'} · Vida ${m.kind==='jefe'?`<span class="pl-bhp" data-id="${m.id}">${bossHpNow(m)}/${monHp(m)}</span>`:monHp(m)} · Daño ${parseInt(m.damage)||0}</span>${m.discovered?'':'<i>Sin descubrir</i>'}</div>
       <div class="pl-step"><button onclick="plAdd('${m.id}',-1)">−</button><input class="pl-num" type="number" min="0" max="99" inputmode="numeric" value="${n}" onchange="plSet('${m.id}',this.value)"><button onclick="plAdd('${m.id}',1)">+</button></div>
     </div>`; }).join(''):'<div class="empty-state">No hay monstruos.</div>';
   plRenderBar();
@@ -9648,7 +9711,7 @@ function plStart(){
   if(!pl.length){ toast('Elige al menos un jugador',true); return; }
   const mons=[];
   ids.forEach(id=>{ const m=state.monsters.find(x=>x.id===id), n=P.sel[id];
-    for(let i=1;i<=n;i++) mons.push({uid:uid(),mid:id,name:n>1?m.name+' '+i:m.name,hp:monHp(m),max:monHp(m),dmg:parseInt(m.damage)||0,dead:false,acted:false}); });
+    for(let i=1;i<=n;i++) mons.push({uid:uid(),mid:id,name:n>1?m.name+' '+i:m.name,hp:Math.max(1,bossHpNow(m)),max:monHp(m),dmg:parseInt(m.damage)||0,dead:false,acted:false}); });
   state.fight={round:1,phase:'jugadores',pl,acted:{},cur:pl[0],taken:{},mons,target:null,kills:{}};
   fightPickTarget(); save(); renderPeleas(); window.scrollTo(0,0);
 }
