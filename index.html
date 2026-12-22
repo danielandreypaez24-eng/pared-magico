@@ -2498,6 +2498,7 @@ body.bkv-open #app{filter:blur(9px);pointer-events:none;}
 .fxi .fxi-tx{padding:0 10px 0 8px;white-space:nowrap;font-size:11px;line-height:1.25;opacity:0;transition:opacity .15s;} .fxi .fxi-tx b{display:block;font-size:12px;}
 .fxi:hover .fxi-tx,.fxi.open .fxi-tx{opacity:1;transition-delay:.08s;}
 .fxi.shield{border-color:#5aa8c9;}
+.fxi.neg{border-color:#c0554a;} .fxi.neg .fxi-tx b{color:#e8a39c;}
 /* pantallas angostas (sin espacio a la derecha): la columna entra al cuadrante y se despliega hacia la izquierda */
 .eq-wrap.fx-in>.fx-col{left:auto;right:6px;top:112px;align-items:flex-end;}
 .eq-wrap.fx-in .fxi,.eq-wrap.fx-flip .fxi{flex-direction:row-reverse;}
@@ -4999,8 +5000,8 @@ function onCategoryChange(forceCat, hostId){
         <div class="field"><label>Nombre del Efecto</label><input type="text" id="o-effect-name" placeholder="Ej. Regeneración Vital"></div>
         <div class="field"><label>Descripción del Efecto</label><textarea id="o-effect-desc"></textarea></div>
         <div style="display:flex;gap:8px;">
-          <div class="field" style="flex:1;"><label>Al tomarla regenera vida (HP) — opcional</label><input type="number" min="0" id="o-rest-hp" placeholder="0"></div>
-          <div class="field" style="flex:1;"><label>Regenera maná (MP) — opcional</label><input type="number" min="0" id="o-rest-mp" placeholder="0"></div>
+          <div class="field" style="flex:1;"><label>Al tomarla cambia la vida (HP) — opcional · negativo quita vida</label><input type="number" id="o-rest-hp" placeholder="0"></div>
+          <div class="field" style="flex:1;"><label>Cambia el maná (MP) — opcional · negativo quita maná</label><input type="number" id="o-rest-mp" placeholder="0"></div>
         </div>
         <div class="field"><label>Color del título</label><select id="o-effect-color">
           <option value="#2ECC71">Verde Esmeralda (salud)</option><option value="#00E5FF">Azul Cian (maná)</option>
@@ -5125,7 +5126,7 @@ function saveNewObject(){
     obj.ingredients = obj.noCraft ? [] : _newObjTemp.ingredients.slice();
     if(category==='pocion'){
       const rh=parseInt((document.getElementById('o-rest-hp')||{}).value)||0, rm=parseInt((document.getElementById('o-rest-mp')||{}).value)||0;
-      if(rh>0||rm>0) obj.restore={hp:Math.max(0,rh), mp:Math.max(0,rm)};
+      if(rh!==0||rm!==0) obj.restore={hp:rh, mp:rm};
     }
     if(category==='pocion' && document.getElementById('o-effect-name').value.trim()){
       obj.effect = {name:document.getElementById('o-effect-name').value.trim(), desc:document.getElementById('o-effect-desc').value.trim(), color:document.getElementById('o-effect-color').value};
@@ -6706,15 +6707,18 @@ function vitalAdj(pid,kind,delta){
 }
 function applyRestore(r){
   const pid=state.activeCharacter, v=vitalsOf(pid), st=state.vitals[pid], out=[];
-  const gh=Math.min(r.hp||0, v.max.hp-v.hp), gm=Math.min(r.mp||0, v.max.mp-v.mp);
+  const dl=(a,cur,max)=>a>=0 ? Math.min(a, max-cur) : -Math.min(-a, cur);      // positivo cura hasta el máximo; negativo quita hasta 0
+  const gh=dl(r.hp||0, v.hp, v.max.hp), gm=dl(r.mp||0, v.mp, v.max.mp);
   st.hp=v.hp+gh; st.mp=v.mp+gm;
-  if(r.hp) out.push('+'+gh+' HP'); if(r.mp) out.push('+'+gm+' MP');
-  return out.join(', ')+(gh+gm===0?' (ya estaba al máximo)':'');
+  const sg=n=>(n>0?'+':(n<0?'−':''))+Math.abs(n);
+  if(r.hp) out.push(sg(gh)+' HP'); if(r.mp) out.push(sg(gm)+' MP');
+  return out.join(', ')+((r.hp||0)>=0&&(r.mp||0)>=0&&gh+gm===0?' (ya estaba al máximo)':'');
 }
 function restoreLine(o){
   const r=o&&o.restore; if(!r||(!r.hp&&!r.mp)) return '';
-  const t=[r.hp?'+'+r.hp+' HP':'', r.mp?'+'+r.mp+' MP':''].filter(Boolean).join(' · ');
-  return `<div style="text-align:center;font-weight:700;font-size:13px;color:#8fd9a8;margin-bottom:12px;">Restaura ${t}</div>`;
+  const sg=n=>(n>0?'+':'−')+Math.abs(n), neg=(r.hp||0)<=0&&(r.mp||0)<=0, mix=((r.hp||0)<0||(r.mp||0)<0)&&!neg;
+  const t=[r.hp?sg(r.hp)+' HP':'', r.mp?sg(r.mp)+' MP':''].filter(Boolean).join(' · ');
+  return `<div style="text-align:center;font-weight:700;font-size:13px;color:${neg?'#e08a83':'#8fd9a8'};margin-bottom:12px;">${neg?'Quita':(mix?'Efecto:':'Restaura')} ${t.replace(/[+−]/g,m=>neg?'':m)}</div>`;
 }
 /* ==================== FICHA TÉCNICA DE PERSONAJE ==================== */
 function openCharacterSheet(playerId){
@@ -12660,25 +12664,27 @@ function regenStart(pid,hp,mp,secs){
   const iv=setInterval(()=>{
     if(state!==st){ clearInterval(iv); return; }          // se cambió de partida
     n++; const v=vitalsOf(pid);
-    if(hp) st.vitals[pid].hp=Math.min(v.max.hp,v.hp+hp);
-    if(mp) st.vitals[pid].mp=Math.min(v.max.mp,v.mp+mp);
+    if(hp) st.vitals[pid].hp=Math.max(0,Math.min(v.max.hp,v.hp+hp));
+    if(mp) st.vitals[pid].mp=Math.max(0,Math.min(v.max.mp,v.mp+mp));
     dbarRefresh(); save();
     if(n>=secs) clearInterval(iv);
   },1000);
   const nm=(state.players.find(p=>p.id===pid)||{}).name||'';
-  toast('Regenerando '+nm+': '+[hp?'+'+hp+' HP/s':'',mp?'+'+mp+' MP/s':''].filter(Boolean).join(' · ')+' durante '+secs+' s');
+  const sg=n=>(n>0?'+':'−')+Math.abs(n);
+  toast(((hp<=0&&mp<=0)?'Perdiendo vida/maná ':'Regenerando ')+nm+': '+[hp?sg(hp)+' HP/s':'',mp?sg(mp)+' MP/s':''].filter(Boolean).join(' · ')+' durante '+secs+' s');
 }
 function regenLine(o){
   const r=o&&o.regen; if(!r||(!r.hp&&!r.mp)) return '';
-  const t=[r.hp?'+'+r.hp+' HP por segundo':'',r.mp?'+'+r.mp+' MP por segundo':''].filter(Boolean).join(' · ');
-  return `<div style="text-align:center;font-weight:700;font-size:13px;color:#8fd9a8;margin-bottom:12px;">Regenera ${t} durante ${r.secs} s</div>`;
+  const sg=n=>(n>0?'+':'−')+Math.abs(n), neg=(r.hp||0)<=0&&(r.mp||0)<=0;
+  const t=[r.hp?sg(r.hp)+' HP por segundo':'',r.mp?sg(r.mp)+' MP por segundo':''].filter(Boolean).join(' · ');
+  return `<div style="text-align:center;font-weight:700;font-size:13px;color:${neg?'#e08a83':'#8fd9a8'};margin-bottom:12px;">${neg?'Quita':'Regenera'} ${neg?t.replace(/[+−]/g,''):t} durante ${r.secs} s</div>`;
 }
 { const _rl=restoreLine; restoreLine=function(o){ return _rl(o)+regenLine(o); }; }
 function regenFieldsHtml(){
   return `<div class="divider-label">Curación con el tiempo (opcional)</div>
     <div style="font-size:12px;color:var(--text-low);margin-bottom:6px;">Al usarlo, el personaje activo recupera estos puntos cada segundo durante el tiempo indicado. Ej.: 2 de vida por segundo durante 5 segundos = 10 de vida en total.</div>
-    <div class="row"><div class="field"><label>Vida por segundo</label><input type="number" min="0" id="o-rg-hp" value="0"></div>
-    <div class="field"><label>Maná por segundo</label><input type="number" min="0" id="o-rg-mp" value="0"></div>
+    <div class="row"><div class="field"><label>Vida por segundo · negativo quita vida</label><input type="number" id="o-rg-hp" value="0"></div>
+    <div class="field"><label>Maná por segundo · negativo quita maná</label><input type="number" id="o-rg-mp" value="0"></div>
     <div class="field"><label>Durante (segundos)</label><input type="number" min="1" id="o-rg-s" value="5"></div></div>`;
 }
 { const _occ=onCategoryChange;
@@ -12701,14 +12707,14 @@ function regenFieldsHtml(){
 }
 { const _sno=saveNewObject;
   saveNewObject=function(){
-    const g=id=>{ const e=document.getElementById(id); return e?Math.max(0,parseInt(e.value)||0):null; };
-    const hp=g('o-rg-hp'), mp=g('o-rg-mp'), s=g('o-rg-s'), editId=_editObjId, n0=state.globalObjects.length;
+    const g=id=>{ const e=document.getElementById(id); return e?(parseInt(e.value)||0):null; };
+    const hp=g('o-rg-hp'), mp=g('o-rg-mp'), s=(()=>{ const e=document.getElementById('o-rg-s'); return e?Math.max(0,parseInt(e.value)||0):null; })(), editId=_editObjId, n0=state.globalObjects.length;
     _sno.apply(this,arguments);
     if(hp===null) return;
     if(document.getElementById('modal-layer').classList.contains('show')) return;     // no se guardó (faltaba algo)
     const o=editId?state.globalObjects.find(x=>x.id===editId):(state.globalObjects.length>n0?state.globalObjects[state.globalObjects.length-1]:null);
     if(!o||o.stateful||!['consumible','pocion'].includes(o.category)) return;
-    if(hp>0||(mp||0)>0) o.regen={hp:hp,mp:mp||0,secs:Math.max(1,s||5)}; else delete o.regen;
+    if(hp!==0||(mp||0)!==0) o.regen={hp:hp,mp:mp||0,secs:Math.max(1,s||5)}; else delete o.regen;
     save();
   };
 }
@@ -13752,9 +13758,10 @@ function fxDefs(){ state.effectDefs=state.effectDefs||[]; return state.effectDef
 function fxGet(id){ return fxDefs().find(e=>e.id===id); }
 function fxSummary(e){
   const d=e.duration>0? e.duration+' s':(e.type==='shield'?'hasta romperse':'mientras esté equipado');
-  if(e.type==='hp') return '+'+e.amount+' vida/s · '+d;
-  if(e.type==='mp') return '+'+e.amount+' maná/s · '+d;
-  if(e.type==='stat') return '+'+e.amount+' '+(e.stat||'fuerza')+' · '+d;
+  const sg=n=>(n>0?'+':'−')+Math.abs(n);
+  if(e.type==='hp') return sg(e.amount)+' vida/s · '+d;
+  if(e.type==='mp') return sg(e.amount)+' maná/s · '+d;
+  if(e.type==='stat') return sg(e.amount)+' '+(e.stat||'fuerza')+' · '+d;
   return 'Escudo de '+e.amount+' · '+d;
 }
 function fxIcon(e,sz){ return e.img?`<img src="${imgSrc(e.img)}" style="width:${sz}px;height:${sz}px;border-radius:8px;object-fit:cover;">`:`<div style="width:${sz}px;height:${sz}px;border-radius:8px;background:var(--ink-3);display:flex;align-items:center;justify-content:center;">✦</div>`; }
@@ -13773,7 +13780,7 @@ function openFxEditor(id){
     <div class="field"><label>Nombre</label><input type="text" id="fx-name" value="${esc(e?e.name:'')}"></div>
     <div class="field"><label>Descripción</label><textarea id="fx-desc" rows="3">${esc(e?e.desc:'')}</textarea></div>
     <div class="field"><label>Tipo</label><select id="fx-type">${Object.entries(FX_TYPES).map(([k,v])=>`<option value="${k}" ${e&&e.type===k?'selected':''}>${v}</option>`).join('')}</select></div>
-    <div class="row"><div class="field"><label>Cantidad</label><input type="number" min="1" id="fx-amount" value="${e?e.amount:5}"></div>
+    <div class="row"><div class="field"><label>Cantidad <span style="color:var(--text-low);font-weight:400;">· negativa = quita (veneno, maldición…)</span></label><input type="number" id="fx-amount" value="${e?e.amount:5}"></div>
     <div class="field"><label>Duración (segundos, 0 = sin límite)</label><input type="number" min="0" id="fx-dur" value="${e?e.duration:10}"></div></div>
     <div class="field"><label>Atributo (solo para Bonus de atributo)</label><select id="fx-stat">${ATRIBUTOS.map(a=>`<option value="${a}" ${e&&e.stat===a?'selected':''}>${a}</option>`).join('')}</select></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn gold" onclick="saveFx()">Guardar</button></div>`);
@@ -13782,7 +13789,7 @@ function openFxEditor(id){
 function saveFx(){
   const name=document.getElementById('fx-name').value.trim(); if(!name){ toast('Ingresa un nombre',true); return; }
   const o={id:_fxEditId||uid(), name, img:_fxTemp.img, desc:document.getElementById('fx-desc').value.trim(),
-    type:document.getElementById('fx-type').value, amount:Math.max(1,parseInt(document.getElementById('fx-amount').value)||1),
+    type:document.getElementById('fx-type').value, amount:(()=>{ const t=document.getElementById('fx-type').value, v=parseInt(document.getElementById('fx-amount').value)||0; return t==='shield'?Math.max(1,Math.abs(v)||1):(v===0?1:v); })(),
     duration:Math.max(0,parseInt(document.getElementById('fx-dur').value)||0), stat:document.getElementById('fx-stat').value};
   const L=fxDefs(), i=L.findIndex(x=>x.id===o.id); if(i>=0) L[i]=o; else L.push(o);
   save(); closeModal(); toast('Efecto guardado'); renderEfectosAdmin();
@@ -13809,7 +13816,7 @@ function fxList(pid){ state.fxActive=state.fxActive||{}; return state.fxActive[p
 function fxApply(pid,fxId,src){
   const d=fxGet(fxId); if(!d) return null;
   if(src==='use' && (d.type==='hp'||d.type==='mp') && !(d.duration>0)){      // sin duración al consumir: efecto instantáneo
-    const v=vitalsOf(pid); state.vitals[pid][d.type]=Math.min(v.max[d.type], v[d.type]+d.amount); return d.name+' +'+d.amount+' '+d.type.toUpperCase();
+    const v=vitalsOf(pid); state.vitals[pid][d.type]=Math.max(0,Math.min(v.max[d.type], v[d.type]+d.amount)); return d.name+' '+(d.amount>0?'+':'−')+Math.abs(d.amount)+' '+d.type.toUpperCase();
   }
   const L=fxList(pid); let inst=L.find(x=>x.fxId===fxId && x.src===src);
   if(!inst){ inst={id:uid(),fxId,src,left:0,shield:0}; L.push(inst); }
@@ -13843,7 +13850,7 @@ function fxColHtml(pid){
   return fxList(pid).map(i=>{ const d=fxGet(i.fxId); if(!d) return '';
     const u = d.img ? imgSrc(d.img) : '';
     if(d.img && !u && !fxColHtml._p){ fxColHtml._p = 1; StorageManager.getAssetURL(d.img).then(()=>{ fxColHtml._p = 0; const c=document.getElementById('fx-col'); if(c){ c.dataset.ids=''; fxRefreshUI(); } }).catch(()=>{ fxColHtml._p = 0; }); }
-    return `<div class="fxi ${d.type==='shield'?'shield':''}" data-k="${i.id}" onclick="this.classList.toggle('open')" title="${esc(d.name)}"><div class="fxi-img">${u?`<img src="${u}" alt="">`:'✦'}</div><div class="fxi-tx">${fxTxHtml(pid,i,d)}</div></div>`; }).join('');
+    return `<div class="fxi ${d.type==='shield'?'shield':(d.amount<0?'neg':'')}" data-k="${i.id}" onclick="this.classList.toggle('open')" title="${esc(d.name)}"><div class="fxi-img">${u?`<img src="${u}" alt="">`:'✦'}</div><div class="fxi-tx">${fxTxHtml(pid,i,d)}</div></div>`; }).join('');
 }
 /* actualiza la columna sin reconstruirla cada segundo (así no se reinicia la animación ni se pierde lo abierto) */
 function fxSyncCol(c,pid){
@@ -13879,7 +13886,7 @@ setInterval(()=>{
     Object.keys(state.fxActive).forEach(pid=>{
       state.fxActive[pid]=state.fxActive[pid].filter(i=>{
         const d=fxGet(i.fxId); if(!d) return false;
-        if(d.type==='hp'||d.type==='mp'){ const v=vitalsOf(pid); const n=Math.min(v.max[d.type],v[d.type]+d.amount); if(n!==v[d.type]){ state.vitals[pid][d.type]=n; dirty=true; } }
+        if(d.type==='hp'||d.type==='mp'){ const v=vitalsOf(pid); const n=Math.max(0,Math.min(v.max[d.type],v[d.type]+d.amount)); if(n!==v[d.type]){ state.vitals[pid][d.type]=n; dirty=true; } }
         if(i.left>0){ i.left--; dirty=true; if(i.left<=0) return false; }
         return true;
       });
@@ -13901,8 +13908,8 @@ setInterval(()=>{
   };
 }
 /* bonus de atributos de los efectos */
-{ const _vm=vitalMax; vitalMax=function(pid){ const m=_vm(pid); return {hp:m.hp+fxStat(pid,'salud')*5, mp:m.mp+fxStat(pid,'magia')*2}; }; }
-{ const _db=damageBreakdown; damageBreakdown=function(pid){ const r=_db(pid), f=fxStat(pid,'fuerza'); if(f){ r.fuerza+=f; r.str+=f*2; r.total+=f*2; } return r; }; }
+{ const _vm=vitalMax; vitalMax=function(pid){ const m=_vm(pid); return {hp:Math.max(1,m.hp+fxStat(pid,'salud')*5), mp:Math.max(0,m.mp+fxStat(pid,'magia')*2)}; }; }
+{ const _db=damageBreakdown; damageBreakdown=function(pid){ const r=_db(pid), f=fxStat(pid,'fuerza'); if(f){ r.fuerza+=f; r.str+=f*2; r.total=Math.max(0,r.total+f*2); } return r; }; }
 { const _ocs2=openCharacterSheet;
   openCharacterSheet=function(pid){
     _ocs2.apply(this,arguments);
